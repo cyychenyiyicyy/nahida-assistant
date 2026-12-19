@@ -148,7 +148,7 @@ class MainActivity:ComponentActivity() {
     val group=remember(routes,nation,category,query){
         routes.filter{(query.isNotBlank()||it.kind==category)&&(nation=="全部国家"||it.nation==nation)&&it.title.contains(query.trim(),true)}
     }
-    val groups=remember(group){group.groupBy{it.material}.entries.sortedBy{it.key}}
+    val groups=remember(group){group.groupBy{it.material}.entries.toList()}
     val filtered=remember(group,material){if(material.isBlank())emptyList()else group.filter{it.material==material}}
     val scroll=androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(page,battle,nation,category,material){scroll.scrollToItem(0)}
@@ -283,7 +283,7 @@ class MainActivity:ComponentActivity() {
                                 }
                                 if(pair.size==1)Spacer(Modifier.weight(1f))
                             }
-                        } }
+                        }
                         items(filtered,key={it.id}) { r ->
                             Row(Modifier.fillMaxWidth().background(if(r.id==plan.routeId)mint else Color.White,round).clickable{selected=r}.padding(15.dp),verticalAlignment=Alignment.CenterVertically){
                                 Column(Modifier.weight(1f)){

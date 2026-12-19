@@ -51,6 +51,7 @@ try:
     shot('routes')
     tree=screen('当前采集路线')
     tree=screen('便携轴承')
+    shot('materials')
     tap(tree,'便携轴承')
     tree=screen('当前采集路线')
     row=next(n.get('text') for n in tree.iter('node') if n.get('text','').startswith('01-便携轴承'))

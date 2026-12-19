@@ -64,6 +64,27 @@ class PlanTest {
         System.getenv("GITHUB_STEP_SUMMARY")?.let { java.io.File(it).appendText(summary+"\n") }
         java.io.File("build/checked.txt").writeText(summary)
     }
+    @Test fun worldCoordinateOrder(){
+        val points=readAnchors(java.io.File("src/main/assets/tp.json").readText())
+        val d=points.first{it.name=="仲夏庭园"}
+        assertEquals(-1559.558,d.pos.x,.002)
+        assertEquals(2488.915,d.pos.y,.002)
+        val first=parseRoute(java.io.File("src/main/assets/冒险家协会_蒙德.json").readText()).first().pos
+        assertEquals("蒙德",points.minBy{it.pos.distance(first)}.country)
+    }
+    @Test fun projectionRejectsBadMatches(){
+        val ok=(0..12).map{i->Point(i*22.0,i*9.0)}.map{Pairing(it,Point(240-it.x*.3,135-it.y*.3))}
+        val projection=project(ok+Pairing(Point(500.0,100.0),Point(22.0,271.0)))!!
+        assertEquals(.3,projection.scale,.001)
+        assertEquals(.5,projection.screen(Point(0.0,0.0)).x,.001)
+        assertNull(project(ok.take(4)))
+    }
+    @Test fun specializedPartyWins(){
+        val pool=mapOf("通用" to "甲 e\n乙 q\n丙 e\n丁 e\n戊 e","专用" to "乙 q\n甲 e")
+        val best=recommend(pool,listOf("甲","乙"))
+        assertEquals("专用",best.name)
+        assertEquals("2",best.ops.first().code)
+    }
     @Test fun atlas(){
         val layer=Layer("test",200.0,500.0,3.0,0,1000,1000)
         assertTrue(layer.covers(Point(100.0,400.0)))
