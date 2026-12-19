@@ -34,6 +34,20 @@ def tap(tree,name):
     x,y,r,b=map(int,re.findall(r'\d+',n.get('bounds')))
     adb('shell','input','tap',str((x+r)//2),str((y+b)//2))
 
+def exit_cloud():
+    # Page load changes the status text width. Take fresh bounds after rotation,
+    # then verify that the native toolbar has gone away.
+    previous=None
+    for _ in range(6):
+        tree=screen('退出')
+        bounds=next(n.get('bounds') for n in tree.iter('node') if n.get('text','').strip()=='退出')
+        if previous==bounds:
+            tap(tree,'退出')
+            time.sleep(1)
+            return
+        previous=bounds
+    raise RuntimeError('cloud toolbar did not settle')
+
 def shot(name):
     Path('ui', name+'.png').write_bytes(adb('exec-out','screencap','-p'))
 
@@ -77,7 +91,7 @@ try:
     assert any(n.get('text')=='自动拾取 · 关' for n in tree.iter('node'))
     assert all(n.get('text')!='开始' for n in tree.iter('node'))
     shot('play')
-    tap(tree,'退出')
+    exit_cloud()
     tree=screen('首页')
     tap(tree,'首页')
     tree=screen('启动任务')
@@ -85,7 +99,8 @@ try:
     tree=screen('开始')
     assert all('自动拾取' not in n.get('text','') for n in tree.iter('node'))
     shot('desktop')
-    tap(tree,'退出')
+    exit_cloud()
+    tree=screen('编辑计划')
     tree=screen('网易云游戏')
     tap(tree,'网易云游戏')
     tree=screen('游玩')
