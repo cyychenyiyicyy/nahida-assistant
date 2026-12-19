@@ -11,6 +11,29 @@ class PlanTest {
         assertTrue("Mobile" in mobile && "Android" in mobile && "142." in mobile)
         for(p in Provider.entries)for(mode in Mode.entries) assertTrue(java.net.URI(p.entry(mode)).host in p.domains)
     }
+    @Test fun loginAndResume(){
+        assertEquals(Mode.LOGIN,initialMode(Mode.TASK,false))
+        assertEquals(Mode.TASK,initialMode(Mode.TASK,true))
+        assertEquals(Mode.PLAY,initialMode(Mode.PLAY,false))
+        assertTrue("Mobile" in userAgent(Mode.LOGIN,"Chrome/140.0"))
+        assertTrue("/m/" in Provider.OFFICIAL.entry(Mode.LOGIN))
+    }
+    @Test fun separateTask(){
+        val p=Plan(listOf(Mission.DAILY,Mission.DOMAIN),3,"","",-2)
+        Mission.entries.forEach { assertEquals(listOf(it),p.forMission(it).queue) }
+        assertEquals(listOf(Mission.DAILY,Mission.DOMAIN),p.forMission(null).queue)
+    }
+    @Test fun embeddedViewport(){
+        val box=displayBox(720,405,true)
+        assertEquals(1920,box.w)
+        assertEquals(.375f,box.scale,.0001f)
+        assertEquals(0,box.top)
+        assertEquals(240,displayBox(2400,1080,true).left)
+        assertEquals(1f,displayBox(720,405,false).scale,0f)
+        assertEquals(Crop(24,260,744,665),streamCrop(24,260,720,405,listOf(-.001,0.0,1.002,1.0)))
+        assertEquals(Crop(10,170,266,314),streamCrop(10,170,256,144,listOf(0.0,0.0,1.0,1.0)))
+        assertNull(streamCrop(24,260,720,405,listOf(-.5,0.0,1.0,1.0)))
+    }
     @Test fun preset(){assertEquals(4,parseCombat(DEFAULT_SCRIPT,emptyList()).count{it.code=="attack"})}
     @Test fun mapping(){
         val items=parseCombat("// 测试\n纳西妲 e(hold), wait(0.5), q, attack(1.2)",listOf("钟离","纳西妲"))

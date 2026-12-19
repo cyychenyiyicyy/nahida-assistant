@@ -39,3 +39,20 @@ test('official uses the BetterGI adapter',()=>{
   api.send('down','1');api.stop()
   assert.deepEqual(keys,['Digit1','Digit1'])
 })
+
+test('non-fullscreen player with page zoom maps both capture and clicks',()=>{
+  const {api,video,window,events}=page()
+  window.visualViewport={offsetLeft:60,offsetTop:30,width:960,height:900}
+  video.getBoundingClientRect=()=>({left:140,top:240,width:480,height:270})
+  assert.deepEqual([...api.viewport()],[80/960,210/900,.5,.3])
+  assert.ok(api.send('down','mouse',.25,.5))
+  assert.equal(events[0].clientX,260)
+  assert.equal(events[0].clientY,375)
+  video.getBoundingClientRect=()=>({left:140,top:1440,width:480,height:270})
+  assert.equal(api.viewport(),null)
+})
+test('prefer a live stream over decorative players',()=>{
+  const {api,video,window}=page()
+  window.document.querySelectorAll=()=>[video,{...video,srcObject:{},getBoundingClientRect:()=>({width:640,height:360,left:80,top:40})}]
+  assert.deepEqual([...api.viewport()],[.0625,.05,.5,.45])
+})

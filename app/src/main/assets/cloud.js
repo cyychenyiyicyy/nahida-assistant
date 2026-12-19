@@ -173,7 +173,7 @@
       const visibleW=Math.min(x+w,r.left+r.width)-Math.max(x,r.left);
       const visibleH=Math.min(y+h,r.top+r.height)-Math.max(y,r.top);
       if (visibleW<=0 || visibleH<=0 || visibleW*visibleH < w*h*.035) continue;
-      const rank=visibleW*visibleH*(el.srcObject ? 8 : el.tagName==='VIDEO' ? 2 : 1);
+      const rank=(el.srcObject ? 3*w*h : 0) + visibleW*visibleH*(el.tagName==='VIDEO' ? 2 : 1);
       if (rank>score) { score=rank; best=el; }
     }
     return best;
