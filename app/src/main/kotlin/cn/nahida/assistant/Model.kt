@@ -32,6 +32,10 @@ enum class Mission(val label:String, val note:String) {
     BOSS("首领战斗","从首领战斗区域开始，识别结束后停止"),
     COOK("自动烹饪","从已选食谱界面开始，使用自动烹饪"),
     LOOT("自动拾取","大世界跟随拾取，手动停止"),
+    FISH("钓鱼辅助","手动抛竿后识别提竿提示，自动控制张力"),
+    WOOD("采伐木材","在树林中使用已装备的王树瑞佑"),
+    MUSIC("自动演奏","六键白色谱面 · 默认 A S D J K L 键位"),
+    EAT("低血量恢复","识别红血和营养袋后使用恢复食物"),
     STORY("自动剧情","桌面模式下持续识别对话，手动停止")
 }
 data class Point(val x:Double,val y:Double) {
@@ -121,3 +125,6 @@ fun parseCombat(raw:String, party:List<String>):List<Op> {
     require(held.isEmpty() && ops.isNotEmpty() && ops.sumOf { it.ms }<=300000) { "策略为空、未释放按键或超过 5 分钟" }
     return ops
 }
+
+// In Teyvat X increases westwards and Y northwards.
+fun movementKeys(sector:Int)=listOf("w","wd","d","sd","s","sa","a","wa")[sector.mod(8)]

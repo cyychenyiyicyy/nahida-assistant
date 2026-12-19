@@ -6,8 +6,22 @@ import kotlinx.coroutines.*
 import kotlin.math.*
 
 class Runner(private val app:CloudActivity,private val lib:Library,private val sight:Sight,private val plan:Plan) {
-    private val rotation by lazy {
-        if(plan.recommend)recommend(lib.combat,plan.members()) else Rotation("自定义策略",plan.strategy(),plan.script)
+    private var team=plan.members()
+    private var current:Rotation?=null
+    private suspend fun party():List<String>{
+        if(team.isEmpty()){
+            val labels=words().filter{it.at.x>.74 && it.at.y in .12.. .76}.sortedBy{it.at.y}
+            val names=labels.mapNotNull{label->lib.avatars.firstOrNull{it.length>1&&it==label.text}}.distinct()
+            if(names.size==4)team=names
+        }
+        return team
+    }
+    private suspend fun rotation():Rotation{
+        current?.let{return it}
+        val choice=if(plan.recommend)recommend(lib.combat,party()) else Rotation("自定义策略",plan.strategy(),plan.script)
+        app.status("战斗 · "+choice.name)
+        current=choice
+        return choice
     }
     private suspend fun <T> frame(block:suspend (Bitmap)->T):T {
         val b=app.capture()
@@ -30,7 +44,7 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
                         repeat(plan.repeat){i->
                             check(frame{ sight.field(it)||sight.domain(it) }){"未识别到原神战斗界面"}
                             app.status("战斗策略 ${i+1}/${plan.repeat}")
-                            perform(rotation.ops)
+                            perform(rotation().ops)
                         }
                         app.status("策略已执行，未核验战斗胜负")
                     }
@@ -41,6 +55,10 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
                             collect(steps)
                         }
                     }
+                    Mission.FISH->fishing()
+                    Mission.WOOD->wood()
+                    Mission.MUSIC->music()
+                    Mission.EAT->eat()
                     Mission.GUILD->guild()
                     Mission.MAIL->mail()
                     Mission.PASS->pass()
@@ -121,7 +139,6 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
         }
     }
     private suspend fun domains(){
-        val ops=rotation.ops
         if(plan.domainId!=0){
             val target=lib.anchors.first{it.id==plan.domainId&&it.farm}
             teleport(target)
@@ -171,7 +188,7 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
                 !win&&!fighting&&option("单人挑战")!=null -> {click(option("单人挑战")!!);entered=true;delay(1500)}
                 !win&&!fighting&&enter!=null && !canF -> {click(enter);entered=true;delay(2000)}
                 !win&&(has("剩余挑战时间")||has("击败所有")||has("击败敌人")||fighting&&inDomain)->{
-                    fighting=true;perform(ops,true)
+                    fighting=true;perform(rotation().ops,true)
                 }
                 !win&&!fighting&&inDomain&&walked<10 -> {entered=true;press("w",480);walked++}
                 else -> {
@@ -183,6 +200,7 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
         }
     }
 
+    private suspend fun pickupPrompt(b:Bitmap)=sight.interact(b)&&sight.read(b).any{it.at.x in .5.. .82&&sight.isMaterial(it.text)}
     private suspend fun collect(steps:List<Step>,gather:Boolean=true){
         teleport(lib.nearest(steps.first().pos))
         val locator=Locator(lib)
@@ -194,7 +212,7 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
                     if(p!=null && pos.distance(p)<48)return p
                     delay(400)
                 }
-                error("定位失败，请到路线起点并固定小地图方向")
+                error("传送后定位失败，请检查小地图方向和区域")
             }
             pos=locate()
             var heading:Double?=null
@@ -202,19 +220,19 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
             for((index,s) in steps.withIndex()){
                 app.status("路线 ${index+1}/${steps.size} · 拾取 $pickups 次")
                 if(index==0&&s.type=="teleport"){
-                    require(pos.distance(s.pos)<42){"请先到起点附近"}
+                    require(pos.distance(s.pos)<42){"传送落点与脚本起点不符"}
                     continue
                 }
                 var tries=0
                 var stuck=0
-                val tolerance=if(s.type=="target")3.4 else 5.5
-                if(s.move=="fly"){press("space");delay(240);press("space")}
+                val tolerance=if(!gather&&index==steps.lastIndex)2.4 else if(s.type=="target")3.4 else 5.5
+                if(s.move=="fly"&&pos.distance(s.pos)>tolerance){press("space");delay(240);press("space")}
                 while(pos.distance(s.pos)>tolerance) {
                     check(++tries<=48&&stuck<4){"第 ${index+1} 点移动受阻"}
                     // Estimate the camera basis from actual map displacement, then correct by octant.
                     val angle=atan2(s.pos.y-pos.y,s.pos.x-pos.x)
                     val sector=heading?.let{((angle-it)/(PI/4)).roundToInt().mod(8)}?:0
-                    val keys=listOf("w","wa","a","sa","s","sd","d","wd")[sector]
+                    val keys=movementKeys(sector)
                     for(k in keys)app.send("down",k.toString())
                     if(s.move=="jump")press("space")
                     if(s.move=="dash")press("shift")
@@ -227,17 +245,31 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
                         stuck=0
                     }
                     pos=next
-                    if(gather&&frame{sight.interact(it)}){press("f");pickups++}
+                    if(gather&&frame{pickupPrompt(it)}){press("f");pickups++}
                 }
                 when(s.action){
                     "use_gadget" -> press("z")
                     "stop_flying" -> press("mouse")
-                    "nahida_collect" -> press("e",1200)
+                    "up_down_grab_leaf" -> press("t")
+                    "force_tp" -> {teleport(lib.nearest(s.pos));heading=null;pos=locate()}
+                    "nahida_collect","hydro_collect","electro_collect","pyro_collect","anemo_collect" -> {
+                        val slot=lib.elementSlot(party(),s.action)
+                        check(slot>0){"未匹配到采集角色，请在脚本页设置队伍"}
+                        press(slot.toString());delay(400)
+                        if(s.action=="nahida_collect"){
+                            app.send("down","e")
+                            delay(450)
+                            repeat(12){app.look(65,0);delay(55)}
+                            app.send("up","e")
+                            heading=null
+                        }else press("e",180)
+                        delay(550)
+                    }
                     "mining" -> repeat(4){press("mouse");delay(430)}
-                    "fight" -> perform(rotation.ops)
+                    "fight" -> perform(rotation().ops)
                 }
                 if(gather&&(s.type=="target"||s.action.isNotBlank())){
-                    repeat(4){if(frame{sight.interact(it)}){press("f");pickups++;delay(240)}}
+                    repeat(4){if(frame{pickupPrompt(it)}){press("f");pickups++;delay(240)}}
                 }
             }
             if(gather)app.status("路线结束 · 发送 $pickups 次拾取，数量请核对背包")
@@ -395,7 +427,7 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
         val name=words().firstOrNull{it.at.y in .025.. .17 && it.at.x in .31.. .69&&it.text.length>=3}?.text?:error("未识别到首领名称")
         repeat(plan.repeat){
             if(words().none{it.text==name}){app.status("首领名称消失，停止战斗");return}
-            perform(rotation.ops)
+            perform(rotation().ops)
         }
     }
     private suspend fun trigger(m:Mission){
@@ -409,6 +441,65 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
             }
             if(point!=null)if(m==Mission.LOOT)press("f") else click(point)
             delay(350)
+        }
+    }
+    private suspend fun wood(){
+        repeat(plan.repeat){i->
+            check(frame{b->sight.field(b)&&sight.find(b,"TheBoonOfTheElderTree",.72,.52,1.0,1.0,.77)!=null}){"需要装备王树瑞佑并进入树林"}
+            press("z");app.status("王树瑞佑 ${i+1}/${plan.repeat}")
+            if(i+1<plan.repeat)delay(16000)
+        }
+    }
+    private suspend fun eat(){
+        repeat(plan.repeat){
+            check(frame{sight.field(it)&&lowHp(it)&&sight.find(it,"Recovery",.915,.66,.973,.785,.80)!=null}){"未同时识别到低生命值和便携营养袋恢复图标，停止"}
+            press("z");delay(2300)
+        }
+    }
+    private suspend fun music(){
+        var missed=0
+        var held=emptySet<String>()
+        var nextCheck=0L
+        while(currentCoroutineContext().isActive){
+            val notes=frame{b->
+                if(SystemClock.uptimeMillis()>=nextCheck){
+                    if(sight.find(b,"btn_pause",.78,.0,1.0,.22,.77)==null)missed++ else missed=0
+                    nextCheck=SystemClock.uptimeMillis()+500
+                }
+                if(missed==0)activeNotes(b) else emptySet()
+            }
+            (held-notes).forEach{app.send("up",it)}
+            if(missed>=2){app.status("未识别到演奏界面，停止");return}
+            (notes-held).forEach{app.send("down",it)}
+            held=notes
+            delay(12)
+        }
+    }
+    private suspend fun fishing(){
+        var started=false
+        var held=false
+        var lost=0
+        var lifted=false
+        while(currentCoroutineContext().isActive){
+            val pull=frame{b->
+                if(!started){
+                    check(sight.find(b,"exit_fishing",.82,.74,1.0,1.0,.74)!=null){"请先进入钓鱼界面并抛竿"}
+                    started=true
+                }
+                if(!lifted&&sight.find(b,"lift_rod",.74,.5,1.0,1.0,.77)!=null){
+                    press("mouse");lifted=true;delay(550)
+                }
+                fishingPull(b)
+            }
+            if(pull==null){
+                if(held){app.send("up","mouse");held=false}
+                if(lifted&&++lost>25){app.status("张力条已消失，停止控竿");return}
+                delay(120)
+            }else{
+                lifted=true;lost=0
+                if(held!=pull){app.send(if(pull)"down" else "up","mouse");held=pull}
+                delay(36)
+            }
         }
     }
 }

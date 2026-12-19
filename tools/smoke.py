@@ -45,6 +45,7 @@ try:
     tap(tree,'任务')
     tree=screen('任务队列')
     shot('tasks')
+    assert any(n.get('text')=='日常领奖' for n in tree.iter('node'))
     tap(tree,'脚本')
     tree=screen('当前采集路线')
     time.sleep(2)

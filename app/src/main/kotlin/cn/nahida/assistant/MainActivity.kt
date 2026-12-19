@@ -39,7 +39,7 @@ private val paper=Color(0xfff4f7ef)
 private val round=RoundedCornerShape(22.dp)
 private val navigation=listOf("首页" to Icons.Rounded.Home,"任务" to Icons.Rounded.Checklist,"游玩" to Icons.Rounded.SportsEsports,
     "脚本" to Icons.Rounded.Map,"记录" to Icons.Rounded.History)
-private val missionIcons=listOf(Icons.Rounded.Castle,Icons.Rounded.EventAvailable,Icons.Rounded.Spa,Icons.Rounded.Bolt,Icons.Rounded.Explore,Icons.Rounded.CardGiftcard,Icons.Rounded.Mail,Icons.Rounded.Science,Icons.Rounded.Shield,Icons.Rounded.Restaurant,Icons.Rounded.Backpack,Icons.Rounded.Forum)
+private val missionIcons=listOf(Icons.Rounded.Castle,Icons.Rounded.EventAvailable,Icons.Rounded.Spa,Icons.Rounded.Bolt,Icons.Rounded.Explore,Icons.Rounded.CardGiftcard,Icons.Rounded.Mail,Icons.Rounded.Science,Icons.Rounded.Shield,Icons.Rounded.Restaurant,Icons.Rounded.Backpack,Icons.Rounded.Waves,Icons.Rounded.Forest,Icons.Rounded.MusicNote,Icons.Rounded.Healing,Icons.Rounded.Forum)
 
 class MainActivity:ComponentActivity() {
     override fun onCreate(savedInstanceState:Bundle?) {
@@ -231,7 +231,7 @@ class MainActivity:ComponentActivity() {
                         }
                     }
                     item{ Panel {
-                        Label("战斗与秘境轮数","每次秘境领奖仅尝试原粹树脂，不购买或补充树脂")
+                        Label("战斗、秘境、采伐与恢复次数","秘境仅尝试原粹树脂。恢复任务会消耗已装备的食物。")
                         Row(verticalAlignment=Alignment.CenterVertically){
                             IconButton({save(plan.copy(repeat=plan.repeat-1))},enabled=plan.repeat>1){Icon(Icons.Rounded.Remove,"减少")}
                             Text("  ${plan.repeat} 轮  ",fontWeight=FontWeight.Bold)
@@ -305,7 +305,7 @@ class MainActivity:ComponentActivity() {
     }
     selected?.let { r-> RouteDialog(lib,r,{selected=null}){save(plan.copy(routeId=r.id,section=it,allLegs=false,queue=(plan.queue+Mission.ROUTE).distinct()));selected=null;toast("已加入任务，启动时自动传送")} }
     warning?.let { mode ->
-        AlertDialog(onDismissRequest={warning=null},title={Text("进入云游戏前")},text={Text("请在平台网页自行登录、验证和排队。云游戏可能消耗时长，自动操作有误触和账号风险。秘境任务可能消耗原粹树脂。仅在游戏画面内使用，切到后台即停。")},
+        AlertDialog(onDismissRequest={warning=null},title={Text("进入云游戏前")},text={Text("请在平台网页自行登录、验证和排队。云游戏可能消耗时长，自动操作有误触和账号风险。秘境、合成、恢复和烹饪等任务可能消耗树脂、食物或材料。仅在游戏画面内使用，切到后台即停。")},
             confirmButton={TextButton({lib.prefs.edit().putBoolean("consent",true).apply();warning=null;launch(mode)}){Text("了解并继续")}},
             dismissButton={TextButton({warning=null}){Text("返回")}})
     }

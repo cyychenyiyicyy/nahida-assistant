@@ -47,7 +47,7 @@ import androidx.compose.ui.unit.*
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
         Column(Modifier.weight(1f)){
             Text("按队伍推荐",fontWeight=FontWeight.Bold)
-            Text("优先完整配队策略，其次按角色组合。",fontSize=12.sp)
+            Text("可留空自动识别四人队伍，识别不全时使用通用轮换。",fontSize=12.sp)
         }
         Switch(p.recommend,{save(p.copy(recommend=it))})
     }
@@ -57,7 +57,7 @@ import androidx.compose.ui.unit.*
             repeat(4){i->
                 val name=p.members().getOrNull(i)
                 Column(Modifier.weight(1f).background(Color(0xffe6f3df),RoundedCornerShape(14.dp))
-                    .clickable{picker=i}.padding(9.dp)){
+                    .clickable(enabled=i<=p.members().size){picker=i}.padding(9.dp)){
                     Text("${i+1} 号位",fontSize=11.sp)
                     Text(name?:"＋",fontSize=14.sp,fontWeight=FontWeight.Medium)
                 }

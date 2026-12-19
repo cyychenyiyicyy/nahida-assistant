@@ -85,6 +85,11 @@ class PlanTest {
         assertEquals("专用",best.name)
         assertEquals("2",best.ops.first().code)
     }
+    @Test fun compassHandedness(){
+        assertEquals("a",movementKeys(-2))
+        assertEquals("d",movementKeys(2))
+        assertEquals("s",movementKeys(4))
+    }
     @Test fun atlas(){
         val layer=Layer("test",200.0,500.0,3.0,0,1000,1000)
         assertTrue(layer.covers(Point(100.0,400.0)))
