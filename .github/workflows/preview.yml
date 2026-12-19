@@ -82,5 +82,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" Nahida-*-arm64.apk Nahida-*-arm64.apk.sha256 -R "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "纳西妲小助手 $GITHUB_REF_NAME" --notes "Android 8+ · ARM64。首次登录及排队请在服务商网页完成。预览版，自动化与云游戏兼容性待真机验证。请阅读仓库说明中的操作起点、脚本限制与风险。"
+          gh release create "$GITHUB_REF_NAME" Nahida-*-arm64.apk Nahida-*-arm64.apk.sha256 -R "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "纳西妲小助手 $GITHUB_REF_NAME" --notes "Android 8+ · ARM64。按国家和材料选路线，大地图自动定位传送，内置队伍策略推荐、秘境与日常计划。游玩模式仅自动对话与拾取。本版 5,394 条内置路线中，2,160 条整线通过静态检查，2,891 条至少有一个支持的路段。请在平台网页登录、验证、排队。预览版，账号内任务和云游戏串流兼容性待真机验证。"
 
