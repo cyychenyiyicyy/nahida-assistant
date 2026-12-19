@@ -73,19 +73,24 @@ class Library(val ctx:Context) {
         }.sortedByDescending{it.w*it.h}
     }
     fun tile(layer:Layer):Bitmap=ctx.assets.open("maps/${layer.id}_color.webp").use { requireNotNull(BitmapFactory.decodeStream(it)) }
-    fun plan()=Plan(prefs.getString("queue","DAILY").orEmpty().split(',').mapNotNull { name -> Mission.entries.find{it.name==name} },
+    fun plan()=Plan(prefs.getString("queue","").orEmpty().split(',').mapNotNull { name -> Mission.entries.find{it.name==name} },
         prefs.getInt("repeat",1).coerceIn(1,20),prefs.getString("party","").orEmpty(),
         prefs.getString("script",DEFAULT_SCRIPT).orEmpty(),prefs.getInt("route",-2),prefs.getInt("section",0),prefs.getInt("domain",0),prefs.getString("guild","蒙德")!!,prefs.getBoolean("recommend",true),prefs.getBoolean("allLegs",false))
     fun save(p:Plan)=prefs.edit().putString("queue",p.queue.joinToString(","){it.name}).putInt("repeat",p.repeat)
         .putString("script",p.script).putString("party",p.party).putInt("route",p.routeId).putInt("section",p.section)
         .putInt("domain",p.domainId).putString("guild",p.guild).putBoolean("recommend",p.recommend)
         .putBoolean("allLegs",p.allLegs).apply()
+    fun goal(m:Mission)=prefs.getInt("goal."+m.name,prefs.getInt("repeat",1)).coerceIn(1,20)
+    fun setGoal(m:Mission,n:Int)=prefs.edit().putInt("goal."+m.name,n.coerceIn(1,20)).apply()
+    fun session(solo:Mission?):Plan=plan().forMission(solo)
+    fun accountKey(provider:Provider)="mobile.confirmed."+provider.name
+    fun loginConfirmed(provider:Provider)=prefs.getBoolean(accountKey(provider),false)
     fun log(message:String){
         val time=java.text.SimpleDateFormat("MM-dd HH:mm:ss",java.util.Locale.CHINA).format(java.util.Date())
         prefs.edit().putString("history",("$time  $message\n"+prefs.getString("history","")).take(10000)).apply()
     }
-    fun launch(mode:Mode,provider:Provider) {
-        ctx.startActivity(Intent(ctx,CloudActivity::class.java).putExtra("mode",mode.name).putExtra("provider",provider.name))
+    fun launch(mode:Mode,provider:Provider,solo:Mission?=null) {
+        ctx.startActivity(Intent(ctx,CloudActivity::class.java).putExtra("mode",mode.name).putExtra("provider",provider.name).putExtra("solo",solo?.name))
     }
 }
 fun Plan.strategy()=parseCombat(script,party.split(Regex("[,，\\s]+")).filter{it.isNotBlank()})

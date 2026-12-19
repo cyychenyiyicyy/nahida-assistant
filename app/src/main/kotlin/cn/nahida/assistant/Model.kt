@@ -2,12 +2,12 @@ package cn.nahida.assistant
 
 import org.json.JSONObject
 
-enum class Mode { TASK, PLAY }
+enum class Mode { TASK, PLAY, LOGIN }
 enum class Provider(val label:String, val domains:Set<String>) {
     OFFICIAL("云·原神", setOf("ys.mihoyo.com")),
     NETEASE("网易云游戏", setOf("cg.163.com","cg.163.net","cg-m.163.com"));
     fun entry(mode:Mode) = when(this) {
-        OFFICIAL -> if (mode == Mode.PLAY) "https://ys.mihoyo.com/cloud/m/" else "https://ys.mihoyo.com/cloud/?autobegin=1"
+        OFFICIAL -> if (mode != Mode.TASK) "https://ys.mihoyo.com/cloud/m/" else "https://ys.mihoyo.com/cloud/?autobegin=1"
         NETEASE -> "https://cg.163.com/#/search?key=%E5%8E%9F%E7%A5%9E"
     }
 }
@@ -15,7 +15,7 @@ enum class Provider(val label:String, val domains:Set<String>) {
 // Adapted from March7th Android WebCloudHost.uaForViewportMode.
 fun userAgent(mode:Mode, original:String):String {
     val major=Regex("Chrome/(\\d+)").find(original)?.groupValues?.get(1) ?: "131"
-    return if (mode == Mode.PLAY)
+    return if (mode != Mode.TASK)
         "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$major.0.0.0 Mobile Safari/537.36"
     else "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$major.0.0.0 Safari/537.36"
 }

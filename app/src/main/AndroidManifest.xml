@@ -5,7 +5,7 @@
         android:hardwareAccelerated="true" android:label="纳西妲小助手" android:icon="@drawable/seed">
         <activity android:name=".CloudActivity" android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"
-            android:screenOrientation="sensorLandscape" />
+            android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

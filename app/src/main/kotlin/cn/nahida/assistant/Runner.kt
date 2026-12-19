@@ -6,6 +6,7 @@ import kotlinx.coroutines.*
 import kotlin.math.*
 
 class Runner(private val app:CloudActivity,private val lib:Library,private val sight:Sight,private val plan:Plan) {
+    private var goal=1
     private var team=plan.members()
     private var current:Rotation?=null
     private suspend fun party():List<String>{
@@ -36,14 +37,15 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
     suspend fun execute(){
         for((index,m) in plan.queue.withIndex()){
             currentCoroutineContext().ensureActive()
+            goal=lib.goal(m)
             app.status("${index+1}/${plan.queue.size} · ${m.label}")
             withTimeoutOrNull(30*60*1000L) {
                 when(m){
                     Mission.DAILY->daily()
                     Mission.COMBAT->{
-                        repeat(plan.repeat){i->
+                        repeat(goal){i->
                             check(frame{ sight.field(it)||sight.domain(it) }){"未识别到原神战斗界面"}
-                            app.status("战斗策略 ${i+1}/${plan.repeat}")
+                            app.status("战斗策略 ${i+1}/${goal}")
                             perform(rotation().ops)
                         }
                         app.status("策略已执行，未核验战斗胜负")
@@ -154,8 +156,8 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
         var walked=0
         var idle=0
         var attempts=0
-        while(rounds<plan.repeat){
-            require(++attempts<=plan.repeat*70){"秘境未能完成，请检查画面"}
+        while(rounds<goal){
+            require(++attempts<=goal*70){"秘境未能完成，请检查画面"}
             val state=frame{b->Triple(sight.read(b),sight.domain(b),sight.interact(b))}
             val (lines,inDomain,canF)=state
             fun has(s:String)=lines.any{it.text.contains(s)}
@@ -168,8 +170,8 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
                 has("原粹树脂不足")||has("补充原粹树脂")||has("是否消耗")||has("购买")||has("挑战失败")->error("树脂不足、失败或需确认，已停止")
                 spent&&(again!=null||exit!=null)->{
                     rounds++
-                    app.status("已识别秘境结算 $rounds/${plan.repeat}")
-                    if(rounds==plan.repeat){
+                    app.status("已识别秘境结算 $rounds/${goal}")
+                    if(rounds==goal){
                         if(exit!=null){click(exit);waitField()}
                         return
                     }
@@ -425,7 +427,7 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
     }
     private suspend fun boss(){
         val name=words().firstOrNull{it.at.y in .025.. .17 && it.at.x in .31.. .69&&it.text.length>=3}?.text?:error("未识别到首领名称")
-        repeat(plan.repeat){
+        repeat(goal){
             if(words().none{it.text==name}){app.status("首领名称消失，停止战斗");return}
             perform(rotation().ops)
         }
@@ -444,14 +446,14 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
         }
     }
     private suspend fun wood(){
-        repeat(plan.repeat){i->
+        repeat(goal){i->
             check(frame{b->sight.field(b)&&sight.find(b,"TheBoonOfTheElderTree",.72,.52,1.0,1.0,.77)!=null}){"需要装备王树瑞佑并进入树林"}
-            press("z");app.status("王树瑞佑 ${i+1}/${plan.repeat}")
-            if(i+1<plan.repeat)delay(16000)
+            press("z");app.status("王树瑞佑 ${i+1}/${goal}")
+            if(i+1<goal)delay(16000)
         }
     }
     private suspend fun eat(){
-        repeat(plan.repeat){
+        repeat(goal){
             check(frame{sight.field(it)&&lowHp(it)&&sight.find(it,"Recovery",.915,.66,.973,.785,.80)!=null}){"未同时识别到低生命值和便携营养袋恢复图标，停止"}
             press("z");delay(2300)
         }

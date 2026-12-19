@@ -156,24 +156,44 @@
   const isOfficial = location.hostname === allowed[0];
   const desktop = !/Android|Mobile/i.test(navigator.userAgent);
   const heldMouse = new Set();
+  function geometry() {
+    const vv=window.visualViewport;
+    return vv && vv.width>0 && vv.height>0
+      ? [vv.offsetLeft||0,vv.offsetTop||0,vv.width,vv.height] : [0,0,innerWidth,innerHeight];
+  }
   function source() {
     if (location.protocol !== 'https:' || !allowed.includes(location.hostname) || document.hidden) return null;
-    const candidates = queryAll('video,canvas').filter(el => {
-      if (!isVisible(el) || typeof el.getBoundingClientRect !== 'function') return false;
-      if (el.tagName === 'VIDEO' && (el.paused || el.readyState < 2)) return false;
-      const r = el.getBoundingClientRect();
-      return r.width >= innerWidth * .54 && r.height >= innerHeight * .5;
-    });
-    return candidates.find(el => el.tagName === 'VIDEO') || candidates[0];
+    const [x,y,w,h]=geometry();
+    let best=null, score=0;
+    for (const el of queryAll('video,canvas')) {
+      if (!isVisible(el) || typeof el.getBoundingClientRect !== 'function') continue;
+      if (el.tagName === 'VIDEO' && (el.paused || el.ended || el.readyState < 2)) continue;
+      const r=el.getBoundingClientRect(), aspect=(el.videoWidth||el.width)/(el.videoHeight||el.height);
+      if (!(aspect>1.1 && aspect<3.2)) continue;
+      const visibleW=Math.min(x+w,r.left+r.width)-Math.max(x,r.left);
+      const visibleH=Math.min(y+h,r.top+r.height)-Math.max(y,r.top);
+      if (visibleW<=0 || visibleH<=0 || visibleW*visibleH < w*h*.035) continue;
+      const rank=visibleW*visibleH*(el.srcObject ? 8 : el.tagName==='VIDEO' ? 2 : 1);
+      if (rank>score) { score=rank; best=el; }
+    }
+    return best;
+  }
+  function clientBox(s) {
+    const r=s.getBoundingClientRect(), aspect=(s.videoWidth||s.width)/(s.videoHeight||s.height);
+    const w=Math.min(r.width,r.height*aspect), h=w/aspect;
+    return {left:r.left+(r.width-w)/2,top:r.top+(r.height-h)/2,width:w,height:h};
   }
   function viewport() {
-    const s = source();
+    const s=source();
     if (!s) return null;
-    const r = s.getBoundingClientRect();
-    const aspect = (s.videoWidth || s.width) / (s.videoHeight || s.height);
-    if (!(aspect > 1.1 && aspect < 3.2)) return null;
-    const w = Math.min(r.width, r.height * aspect), h = w / aspect;
-    return [(r.left+(r.width-w)/2)/innerWidth,(r.top+(r.height-h)/2)/innerHeight,w/innerWidth,h/innerHeight];
+    const r=clientBox(s), [x,y,w,h]=geometry();
+    return [(r.left-x)/w,(r.top-y)/h,r.width/w,r.height/h];
+  }
+  function fitPlayer() {
+    const s=source();
+    if (!s) return false;
+    if(typeof s.scrollIntoView==='function')s.scrollIntoView({block:'center',inline:'center',behavior:'instant'});
+    return true;
   }
   function keyboard(k) {
     const special={space:[' ','Space',32],shift:['Shift','ShiftLeft',16],escape:['Escape','Escape',27],f1:['F1','F1',112],f4:['F4','F4',115]};
@@ -199,10 +219,7 @@
       } catch (_) { /* Web client changed, fall back to DOM events. */ }
     }
     if (!s) return false;
-    const area=viewport();
-    if (!area) return false;
-    const point=logicalToClient({getBoundingClientRect:()=>({left:area[0]*innerWidth,top:area[1]*innerHeight,
-      width:area[2]*innerWidth,height:area[3]*innerHeight})},x*1920,y*1080);
+    const point=logicalToClient({getBoundingClientRect:()=>clientBox(s)},x*1920,y*1080);
     const layer=typeof document.elementFromPoint==='function' && document.elementFromPoint(point.clientX,point.clientY) || s;
     if(mouse) {
       const mask = k==='middle'?4:k==='right'?2:1;
@@ -221,9 +238,8 @@
     if(isOfficial) {
       try { window.__ysInputInject.mouseMove(dx,dy,x,y); return true; } catch (_) {}
     }
-    const bounds=viewport();
-    if(!bounds)return false;
-    const clientX=innerWidth*(bounds[0]+bounds[2]*x),clientY=innerHeight*(bounds[1]+bounds[3]*y);
+    const bounds=clientBox(source());
+    const clientX=bounds.left+bounds.width*x,clientY=bounds.top+bounds.height*y;
     const layer=typeof document.elementFromPoint==='function'&&document.elementFromPoint(clientX,clientY)||source();
     dispatchMouse(layer,'mousemove',{clientX,clientY},{movementX:dx,movementY:dy,buttons:heldMouse.has('mouse')?1:0});
     return true;
@@ -235,5 +251,5 @@
     if (desktop && isOfficial) { try {window.__ysInputInject.releaseAll()} catch (_) {} }
   }
   if(typeof window.addEventListener==='function') window.addEventListener('pagehide',stop);
-  window.nahida = { viewport, stop, send, look };
+  window.nahida = { viewport, stop, send, look, fitPlayer };
 })();
