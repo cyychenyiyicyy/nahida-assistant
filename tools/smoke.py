@@ -14,7 +14,7 @@ def screen(label):
             data=ET.fromstring(adb('exec-out','cat','/sdcard/window.xml'))
         except (ET.ParseError,sp.CalledProcessError):
             continue
-        names=[n.get('text') for n in data.iter('node')]
+        names=[n.get('text','').strip() for n in data.iter('node')]
         if 'Viewing full screen' in names and 'GOT IT' in names:
             tap(data,'GOT IT')
             continue
@@ -30,7 +30,7 @@ def screen(label):
     raise RuntimeError('missing '+label)
 
 def tap(tree,name):
-    n=next(n for n in tree.iter('node') if n.get('text')==name)
+    n=next(n for n in tree.iter('node') if n.get('text','').strip()==name)
     x,y,r,b=map(int,re.findall(r'\d+',n.get('bounds')))
     adb('shell','input','tap',str((x+r)//2),str((y+b)//2))
 

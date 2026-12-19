@@ -2,6 +2,7 @@ name: Android UI smoke
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths: ['.github/workflows/smoke.yml','tools/smoke.py']
 permissions:
   contents: read

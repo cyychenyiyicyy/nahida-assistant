@@ -85,7 +85,7 @@ class MainActivity:ComponentActivity() {
             Text("$count 项任务",fontSize=30.sp,fontWeight=FontWeight.Bold,color=Color.White)
             Text("$cloud  ·  桌面模式",color=Color.White.copy(.85f),fontSize=13.sp)
             Button(launch,colors=ButtonDefaults.buttonColors(containerColor=Color(0xffe3f5be),contentColor=ink)){
-                Icon(Icons.Rounded.PlayArrow,null); Text("启动任务  ",fontWeight=FontWeight.Bold)
+                Icon(Icons.Rounded.PlayArrow,null); Text("启动任务",fontWeight=FontWeight.Bold)
             }
         }
     }
