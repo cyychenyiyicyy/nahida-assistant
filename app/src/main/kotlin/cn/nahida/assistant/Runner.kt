@@ -160,7 +160,7 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
     }
 
     private suspend fun collect(){
-        val steps=parseRoute(lib.route(plan.routeId))
+        val steps=lib.selectedRoute(plan)
         val locator=Locator(lib)
         locator.use{
             var pos=steps.first().pos

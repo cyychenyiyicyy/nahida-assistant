@@ -15,7 +15,7 @@ data class Layer(val id:String,val left:Double,val top:Double,val scale:Double,v
     fun y(p:Point)=(top-p.y)*scale/5
     fun covers(p:Point)=x(p) in 26.0..w-26.0 && y(p) in 26.0..h-26.0
 }
-data class Plan(val queue:List<Mission>,val repeat:Int,val party:String,val script:String,val routeId:Int)
+data class Plan(val queue:List<Mission>,val repeat:Int,val party:String,val script:String,val routeId:Int,val section:Int=0)
 
 class Library(val ctx:Context) {
     val prefs=ctx.getSharedPreferences("garden",Context.MODE_PRIVATE)
@@ -66,9 +66,9 @@ class Library(val ctx:Context) {
     fun tile(layer:Layer):Bitmap=ctx.assets.open("maps/${layer.id}_color.webp").use { requireNotNull(BitmapFactory.decodeStream(it)) }
     fun plan()=Plan(prefs.getString("queue","DAILY").orEmpty().split(',').mapNotNull { name -> Mission.entries.find{it.name==name} },
         prefs.getInt("repeat",1).coerceIn(1,20),prefs.getString("party","").orEmpty(),
-        prefs.getString("script",DEFAULT_SCRIPT).orEmpty(),prefs.getInt("route",-2))
+        prefs.getString("script",DEFAULT_SCRIPT).orEmpty(),prefs.getInt("route",-2),prefs.getInt("section",0))
     fun save(p:Plan)=prefs.edit().putString("queue",p.queue.joinToString(","){it.name}).putInt("repeat",p.repeat)
-        .putString("script",p.script).putString("party",p.party).putInt("route",p.routeId).apply()
+        .putString("script",p.script).putString("party",p.party).putInt("route",p.routeId).putInt("section",p.section).apply()
     fun log(message:String){
         val time=java.text.SimpleDateFormat("MM-dd HH:mm:ss",java.util.Locale.CHINA).format(java.util.Date())
         prefs.edit().putString("history",("$time  $message\n"+prefs.getString("history","")).take(10000)).apply()
@@ -78,7 +78,14 @@ class Library(val ctx:Context) {
     }
 }
 fun Plan.strategy()=parseCombat(script,party.split(Regex("[,，\\s]+")).filter{it.isNotBlank()})
+fun sections(steps:List<Step>):List<List<Step>> {
+    val starts=steps.indices.filter{ it==0 || steps[it].type=="teleport" } + steps.size
+    return starts.zipWithNext{a,b->steps.subList(a,b)}
+}
+fun Library.selectedRoute(p:Plan)=sections(parseRoute(route(p.routeId))).getOrNull(p.section)
+    ?: error("找不到该路段，请重新选择路线")
 fun validateRoute(steps:List<Step>) {
+    require(steps.any{it.type!="teleport"}){"该路段只有传送点"}
     steps.forEachIndexed { i,s ->
         require(s.type in setOf("teleport","path","target","orientation") && (i==0 || s.type!="teleport")){"第 ${i+1} 点需要手动传送，请选单段路线"}
         require(s.action in setOf("","log_output","stop_flying","use_gadget","nahida_collect","pick_around","mining","fight")){"暂不支持动作 ${s.action}"}
@@ -89,7 +96,7 @@ fun Library.checkPlan(p:Plan) {
     require(p.queue.isNotEmpty()){"先选择一个任务"}
     if(Mission.ROUTE in p.queue) {
         require(p.routeId>=-1){"先到脚本页选择采集路线"}
-        val steps=parseRoute(route(p.routeId))
+        val steps=selectedRoute(p)
         validateRoute(steps)
         if(steps.any{it.action=="fight"}) p.strategy()
     }

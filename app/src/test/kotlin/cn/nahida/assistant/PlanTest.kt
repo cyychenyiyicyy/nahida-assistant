@@ -31,6 +31,7 @@ class PlanTest {
     @Test fun path(){
         val route=parseRoute("""{"positions":[{"type":"teleport","x":100,"y":-5},{"type":"target","x":103,"y":-1}]}""")
         validateRoute(route)
+        assertEquals(listOf(route,route),sections(route+route))
         assertEquals(5.0,route[0].pos.distance(route[1].pos),.001)
         assertThrows(IllegalArgumentException::class.java){ validateRoute(route+route) }
         assertThrows(IllegalArgumentException::class.java){ parseRoute("""{"positions":[]}""") }
@@ -40,11 +41,17 @@ class PlanTest {
         val routes=org.json.JSONArray(root.resolve("routes.json").readText())
         assertEquals(3900,routes.length())
         var usable=0
+        var partial=0
+        var legs=0
         java.util.zip.ZipFile(root.resolve("routes.zip")).use{archive->
             assertEquals(routes.length(),archive.size())
             for(i in 0 until routes.length()){
                 val raw=archive.getInputStream(archive.getEntry(i.toString())).bufferedReader().use{it.readText()}
-                runCatching { validateRoute(parseRoute(raw)) }.onSuccess { usable++ }
+                val pts=runCatching{parseRoute(raw)}.getOrNull()?:continue
+                runCatching { validateRoute(pts) }.onSuccess { usable++ }
+                val supported=sections(pts).count{runCatching{validateRoute(it)}.isSuccess}
+                if(supported>0)partial++
+                legs+=supported
             }
         }
         assertTrue("没有足够可用的单段路线",usable>100)
@@ -52,7 +59,7 @@ class PlanTest {
         assertEquals(22,scripts.length())
         val ops=parseCombat(scripts.getString("神鹤万钟"),listOf("钟离","申鹤","枫原万叶","神里凌华"))
         assertTrue(ops.size>20)
-        val summary="离线资源校验通过 $usable / 3900 条路线通过单段动作检查，22 份策略已装载。"
+        val summary="离线资源校验通过 $usable / 3900 条整线通过，$partial 条包含可选路段，共 $legs 段，22 份策略已装载。"
         println(summary)
         System.getenv("GITHUB_STEP_SUMMARY")?.let { java.io.File(it).appendText(summary+"\n") }
         java.io.File("build/checked.txt").writeText(summary)

@@ -133,7 +133,7 @@ class MainActivity:ComponentActivity() {
                 if(raw.trimStart().startsWith("{")){
                     val steps=parseRoute(raw);validateRoute(steps)
                     withContext(Dispatchers.IO){ctx.openFileOutput("route.json",0).bufferedWriter().use{it.write(raw)}}
-                    save(plan.copy(routeId=-1));toast("已导入 ${steps.size} 个路线点")
+                    save(plan.copy(routeId=-1,section=0));toast("已导入 ${steps.size} 个路线点")
                 }else{
                     require(raw.length<=60000){"战斗文本过长"}
                     save(plan.copy(script=raw));battle=true;toast("已载入，请核对队伍和策略")
@@ -141,7 +141,7 @@ class MainActivity:ComponentActivity() {
             } catch(e:Exception){toast(e.message?:"导入失败")}
         }
     }
-    val routeName=when(plan.routeId){-1->"已导入的采集路线";else->routes.getOrNull(plan.routeId)?.title?:"未选择路线"}
+    val routeName=when(plan.routeId){-1->"已导入的采集路线";else->routes.getOrNull(plan.routeId)?.let{it.title+"  ·  第 "+(plan.section+1)+" 段"}?:"未选择路线"}
     val filtered=remember(routes,query){routes.filter{it.title.contains(query.trim(),true)}}
     Scaffold(bottomBar={
         NavigationBar(tonalElevation=0.dp,containerColor=Color.White) {
@@ -265,7 +265,7 @@ class MainActivity:ComponentActivity() {
             }
         }
     }
-    selected?.let { r-> RouteDialog(lib,r,{selected=null}){save(plan.copy(routeId=r.id));selected=null;toast("已选择路线，请在任务页启用材料采集")} }
+    selected?.let { r-> RouteDialog(lib,r,{selected=null}){save(plan.copy(routeId=r.id,section=it));selected=null;toast("已选择路线，请在任务页启用材料采集")} }
     warning?.let { mode ->
         AlertDialog(onDismissRequest={warning=null},title={Text("进入云游戏前")},text={Text("请在平台网页自行登录、验证和排队。云游戏可能消耗时长，自动操作有误触和账号风险。秘境任务可能消耗原粹树脂。仅在游戏画面内使用，切到后台即停。")},
             confirmButton={TextButton({lib.prefs.edit().putBoolean("consent",true).apply();warning=null;launch(mode)}){Text("了解并继续")}},
