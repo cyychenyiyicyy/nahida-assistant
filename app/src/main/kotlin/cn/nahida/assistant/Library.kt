@@ -9,20 +9,25 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.zip.ZipInputStream
 
-data class Route(val id:Int,val title:String,val size:Int,val start:Point)
+data class Route(val id:Int,val title:String,val size:Int,val start:Point,val nation:String,val material:String) { val kind get()=title.substringBefore('/') }
 data class Layer(val id:String,val left:Double,val top:Double,val scale:Double,val floor:Int,val w:Int,val h:Int) {
     fun x(p:Point)=(left-p.x)*scale/5
     fun y(p:Point)=(top-p.y)*scale/5
     fun covers(p:Point)=x(p) in 26.0..w-26.0 && y(p) in 26.0..h-26.0
 }
-data class Plan(val queue:List<Mission>,val repeat:Int,val party:String,val script:String,val routeId:Int,val section:Int=0)
+data class Plan(val queue:List<Mission>,val repeat:Int,val party:String,val script:String,val routeId:Int,val section:Int=0,val domainId:Int=0,val guild:String="蒙德",val recommend:Boolean=true,val allLegs:Boolean=false)
 
 class Library(val ctx:Context) {
     val prefs=ctx.getSharedPreferences("garden",Context.MODE_PRIVATE)
     fun text(name:String)=ctx.assets.open(name).bufferedReader().use{it.readText()}.removePrefix("\uFEFF")
     val routes by lazy {
         val a=JSONArray(text("routes.json"))
-        List(a.length()){i->val r=a.getJSONArray(i);Route(i,r.getString(0),r.getInt(1),Point(r.getDouble(2),r.getDouble(3)))}
+        List(a.length()){i->val r=a.getJSONArray(i);Route(i,r.getString(0),r.getInt(1),Point(r.getDouble(2),r.getDouble(3)),r.getString(4),r.getString(5))}
+    }
+    val anchors by lazy { readAnchors(text("tp.json")) }
+    val avatars by lazy {
+        val a=JSONArray(text("combat_avatar.json"))
+        (0 until a.length()).map{a.getJSONObject(it).getString("name")}.filter{it!="未知角色"}
     }
     val combat by lazy {
         val j=JSONObject(text("combat.json"))
@@ -66,9 +71,11 @@ class Library(val ctx:Context) {
     fun tile(layer:Layer):Bitmap=ctx.assets.open("maps/${layer.id}_color.webp").use { requireNotNull(BitmapFactory.decodeStream(it)) }
     fun plan()=Plan(prefs.getString("queue","DAILY").orEmpty().split(',').mapNotNull { name -> Mission.entries.find{it.name==name} },
         prefs.getInt("repeat",1).coerceIn(1,20),prefs.getString("party","").orEmpty(),
-        prefs.getString("script",DEFAULT_SCRIPT).orEmpty(),prefs.getInt("route",-2),prefs.getInt("section",0))
+        prefs.getString("script",DEFAULT_SCRIPT).orEmpty(),prefs.getInt("route",-2),prefs.getInt("section",0),prefs.getInt("domain",0),prefs.getString("guild","蒙德")!!,prefs.getBoolean("recommend",true),prefs.getBoolean("allLegs",false))
     fun save(p:Plan)=prefs.edit().putString("queue",p.queue.joinToString(","){it.name}).putInt("repeat",p.repeat)
-        .putString("script",p.script).putString("party",p.party).putInt("route",p.routeId).putInt("section",p.section).apply()
+        .putString("script",p.script).putString("party",p.party).putInt("route",p.routeId).putInt("section",p.section)
+        .putInt("domain",p.domainId).putString("guild",p.guild).putBoolean("recommend",p.recommend)
+        .putBoolean("allLegs",p.allLegs).apply()
     fun log(message:String){
         val time=java.text.SimpleDateFormat("MM-dd HH:mm:ss",java.util.Locale.CHINA).format(java.util.Date())
         prefs.edit().putString("history",("$time  $message\n"+prefs.getString("history","")).take(10000)).apply()
@@ -82,8 +89,11 @@ fun sections(steps:List<Step>):List<List<Step>> {
     val starts=steps.indices.filter{ it==0 || steps[it].type=="teleport" } + steps.size
     return starts.zipWithNext{a,b->steps.subList(a,b)}
 }
-fun Library.selectedRoute(p:Plan)=sections(parseRoute(route(p.routeId))).getOrNull(p.section)
-    ?: error("找不到该路段，请重新选择路线")
+fun Library.selectedRoutes(p:Plan):List<List<Step>> {
+    val legs=sections(parseRoute(route(p.routeId)))
+    if(p.allLegs)return legs
+    return listOf(legs.getOrNull(p.section)?:error("找不到该路段，请重新选择路线"))
+}
 fun validateRoute(steps:List<Step>) {
     require(steps.any{it.type!="teleport"}){"该路段只有传送点"}
     steps.forEachIndexed { i,s ->
@@ -96,9 +106,10 @@ fun Library.checkPlan(p:Plan) {
     require(p.queue.isNotEmpty()){"先选择一个任务"}
     if(Mission.ROUTE in p.queue) {
         require(p.routeId>=-1){"先到脚本页选择采集路线"}
-        val steps=selectedRoute(p)
-        validateRoute(steps)
-        if(steps.any{it.action=="fight"}) p.strategy()
+        selectedRoutes(p).forEach { steps->
+            validateRoute(steps)
+            if(!p.recommend&&steps.any{it.action=="fight"})p.strategy()
+        }
     }
-    if(p.queue.any{it==Mission.COMBAT || it==Mission.DOMAIN})p.strategy()
+    if(!p.recommend&&p.queue.any{it==Mission.COMBAT || it==Mission.DOMAIN || it==Mission.BOSS})p.strategy()
 }

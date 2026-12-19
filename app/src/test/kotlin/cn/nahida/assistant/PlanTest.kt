@@ -39,7 +39,7 @@ class PlanTest {
     @Test fun bundledScripts(){
         val root=java.io.File("build/catalog")
         val routes=org.json.JSONArray(root.resolve("routes.json").readText())
-        assertEquals(3900,routes.length())
+        assertTrue(routes.length()>=5300)
         var usable=0
         var partial=0
         var legs=0
@@ -59,7 +59,7 @@ class PlanTest {
         assertEquals(22,scripts.length())
         val ops=parseCombat(scripts.getString("神鹤万钟"),listOf("钟离","申鹤","枫原万叶","神里凌华"))
         assertTrue(ops.size>20)
-        val summary="离线资源校验通过 $usable / 3900 条整线通过，$partial 条包含可选路段，共 $legs 段，22 份策略已装载。"
+        val summary="离线资源校验通过 $usable / ${routes.length()} 条整线通过，$partial 条包含可选路段，共 $legs 段，22 份策略已装载。"
         println(summary)
         System.getenv("GITHUB_STEP_SUMMARY")?.let { java.io.File(it).appendText(summary+"\n") }
         java.io.File("build/checked.txt").writeText(summary)

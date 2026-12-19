@@ -176,7 +176,7 @@
     return [(r.left+(r.width-w)/2)/innerWidth,(r.top+(r.height-h)/2)/innerHeight,w/innerWidth,h/innerHeight];
   }
   function keyboard(k) {
-    const special={space:[' ','Space',32],shift:['Shift','ShiftLeft',16],escape:['Escape','Escape',27],f1:['F1','F1',112]};
+    const special={space:[' ','Space',32],shift:['Shift','ShiftLeft',16],escape:['Escape','Escape',27],f1:['F1','F1',112],f4:['F4','F4',115]};
     if (special[k]) return special[k];
     if(!/^[a-z1-4]$/.test(k)) throw Error('key');
     return [k, (/\d/.test(k)?'Digit':'Key')+k.toUpperCase(),k.toUpperCase().charCodeAt(0)];
@@ -216,12 +216,16 @@
     }
     return true;
   }
-  function look(dx,dy) {
+  function look(dx,dy,x=.5,y=.5) {
     if(!desktop || !source() || !Number.isFinite(dx) || !Number.isFinite(dy)) return false;
     if(isOfficial) {
-      try { window.__ysInputInject.mouseMove(dx,dy); return true; } catch (_) {}
+      try { window.__ysInputInject.mouseMove(dx,dy,x,y); return true; } catch (_) {}
     }
-    dispatchMouse(source(),'mousemove',{clientX:innerWidth/2,clientY:innerHeight/2},{movementX:dx,movementY:dy});
+    const bounds=viewport();
+    if(!bounds)return false;
+    const clientX=innerWidth*(bounds[0]+bounds[2]*x),clientY=innerHeight*(bounds[1]+bounds[3]*y);
+    const layer=typeof document.elementFromPoint==='function'&&document.elementFromPoint(clientX,clientY)||source();
+    dispatchMouse(layer,'mousemove',{clientX,clientY},{movementX:dx,movementY:dy,buttons:heldMouse.has('mouse')?1:0});
     return true;
   }
   function stop() {

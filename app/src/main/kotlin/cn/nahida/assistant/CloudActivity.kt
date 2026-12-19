@@ -228,8 +228,8 @@ class CloudActivity:ComponentActivity() {
         check(ok){"无法读取本应用内的串流画面"}
         bitmap
     }
-    suspend fun look(dx:Int,dy:Int){
-        check(task && js("window.nahida?.look($dx,$dy)")=="true"){"视角控制不可用"}
+    suspend fun look(dx:Int,dy:Int,x:Double=.5,y:Double=.5){
+        check(task && js("window.nahida?.look($dx,$dy,$x,$y)")=="true"){"视角控制不可用"}
     }
     suspend fun send(kind:String,key:String,point:Point=Point(.5,.5)){
         check(task)

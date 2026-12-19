@@ -76,8 +76,9 @@ class Sight(private val lib:Library):Closeable {
         // Match a known material from the offline route index rather than tapping an empty HUD.
         return rows.firstOrNull { it.text.length>=2 && materials.contains(it.text) }?.at
     }
+    fun isMaterial(text:String)=text in materials
     private val materials by lazy {
-        lib.routes.flatMap{it.title.split('/').drop(1).dropLast(1)}.toSet()+
+        lib.routes.map{it.material}.toSet()+
             setOf("薄荷","甜甜花","树莓","日落果","松果","苹果","禽肉","兽肉","蘑菇","琉璃袋","水晶块","白铁块","铁块","魔晶块","清心","甜甜花","落落莓","风车菊","胡萝卜","鸟蛋","莲蓬","海草","晶核")
     }
     override fun close() {templates.values.forEach{it.release()};ocr.close()}

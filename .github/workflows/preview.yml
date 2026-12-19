@@ -31,6 +31,8 @@ jobs:
             repo/pathing/地方特产
             repo/pathing/食材与炼金
             repo/pathing/矿物
+            repo/pathing/敌人与魔物
+            repo/pathing/锄地专区
             repo/combat
       - uses: actions/cache@v4
         with:
@@ -47,7 +49,7 @@ jobs:
           apk=app/build/outputs/apk/release/app-release-unsigned.apk
           unzip -tq "$apk"
           unzip -Z1 "$apk" > files.txt
-          for f in 'maps/.*_gray' 'tp.json' 'routes.zip' 'combat.json' 'ys-input.js' 'main_paimon.png'; do grep -q "^assets/$f" files.txt; done
+          for f in 'maps/.*_gray' 'maps/Teyvat_0_256_SIFT.kp.bin' 'maps/Teyvat_0_256_SIFT.mat.png' 'tp.json' 'routes.zip' 'combat.json' 'ys-input.js' 'main_paimon.png'; do grep -q "^assets/$f" files.txt; done
       - uses: actions/upload-artifact@v4
         if: startsWith(github.ref, 'refs/tags/')
         with:
@@ -80,5 +82,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" *.apk *.sha256 -R "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "纳西妲小助手 $GITHUB_REF_NAME" --notes "Android 8+ · ARM64。首次登录及排队请在服务商网页完成。预览版，自动化与云游戏兼容性待真机验证。请阅读仓库说明中的操作起点、脚本限制与风险。"
+          gh release create "$GITHUB_REF_NAME" Nahida-*-arm64.apk Nahida-*-arm64.apk.sha256 -R "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "纳西妲小助手 $GITHUB_REF_NAME" --notes "Android 8+ · ARM64。首次登录及排队请在服务商网页完成。预览版，自动化与云游戏兼容性待真机验证。请阅读仓库说明中的操作起点、脚本限制与风险。"
 

@@ -6,6 +6,9 @@ import kotlinx.coroutines.*
 import kotlin.math.*
 
 class Runner(private val app:CloudActivity,private val lib:Library,private val sight:Sight,private val plan:Plan) {
+    private val rotation by lazy {
+        if(plan.recommend)recommend(lib.combat,plan.members()) else Rotation("自定义策略",plan.strategy(),plan.script)
+    }
     private suspend fun <T> frame(block:suspend (Bitmap)->T):T {
         val b=app.capture()
         return try{block(b)} finally{b.recycle()}
@@ -27,11 +30,24 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
                         repeat(plan.repeat){i->
                             check(frame{ sight.field(it)||sight.domain(it) }){"未识别到原神战斗界面"}
                             app.status("战斗策略 ${i+1}/${plan.repeat}")
-                            perform(plan.strategy())
+                            perform(rotation.ops)
                         }
                         app.status("策略已执行，未核验战斗胜负")
                     }
-                    Mission.ROUTE->collect()
+                    Mission.ROUTE->{
+                        val legs=lib.selectedRoutes(plan)
+                        for((leg,steps) in legs.withIndex()){
+                            app.status("采集路段 ${leg+1}/${legs.size}")
+                            collect(steps)
+                        }
+                    }
+                    Mission.GUILD->guild()
+                    Mission.MAIL->mail()
+                    Mission.PASS->pass()
+                    Mission.CRAFT->craft()
+                    Mission.COOK->cook()
+                    Mission.BOSS->boss()
+                    Mission.LOOT,Mission.STORY->trigger(m)
                     Mission.DOMAIN->domains()
                 }
                 true
@@ -105,7 +121,14 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
         }
     }
     private suspend fun domains(){
-        val ops=plan.strategy()
+        val ops=rotation.ops
+        if(plan.domainId!=0){
+            val target=lib.anchors.first{it.id==plan.domainId&&it.farm}
+            teleport(target)
+            val entry=frame{b->sight.interact(b) && sight.read(b).any{it.text.contains(target.name)||it.text.contains("秘境")}}
+            check(entry){"未识别到秘境入口，已停止"}
+            press("f");delay(2100)
+        }
         var rounds=0
         var win=false
         var fighting=false
@@ -130,7 +153,7 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
                     rounds++
                     app.status("已识别秘境结算 $rounds/${plan.repeat}")
                     if(rounds==plan.repeat){
-                        if(exit!=null){click(exit);delay(4500)}
+                        if(exit!=null){click(exit);waitField()}
                         return
                     }
                     click(again?:error("未找到继续挑战"))
@@ -145,6 +168,7 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
                 !win&&!fighting&&canF&&(has("启动")||has("开始挑战")||has("开启挑战")) -> {
                     press("f");fighting=true;entered=true;app.status("秘境战斗中");delay(1100)
                 }
+                !win&&!fighting&&option("单人挑战")!=null -> {click(option("单人挑战")!!);entered=true;delay(1500)}
                 !win&&!fighting&&enter!=null && !canF -> {click(enter);entered=true;delay(2000)}
                 !win&&(has("剩余挑战时间")||has("击败所有")||has("击败敌人")||fighting&&inDomain)->{
                     fighting=true;perform(ops,true)
@@ -159,8 +183,8 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
         }
     }
 
-    private suspend fun collect(){
-        val steps=lib.selectedRoute(plan)
+    private suspend fun collect(steps:List<Step>,gather:Boolean=true){
+        teleport(lib.nearest(steps.first().pos))
         val locator=Locator(lib)
         locator.use{
             var pos=steps.first().pos
@@ -203,20 +227,188 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
                         stuck=0
                     }
                     pos=next
-                    if(frame{sight.interact(it)}){press("f");pickups++}
+                    if(gather&&frame{sight.interact(it)}){press("f");pickups++}
                 }
                 when(s.action){
                     "use_gadget" -> press("z")
                     "stop_flying" -> press("mouse")
                     "nahida_collect" -> press("e",1200)
                     "mining" -> repeat(4){press("mouse");delay(430)}
-                    "fight" -> perform(plan.strategy())
+                    "fight" -> perform(rotation.ops)
                 }
-                if(s.type=="target"||s.action.isNotBlank()){
+                if(gather&&(s.type=="target"||s.action.isNotBlank())){
                     repeat(4){if(frame{sight.interact(it)}){press("f");pickups++;delay(240)}}
                 }
             }
-            app.status("路线结束 · 发送 $pickups 次拾取，数量请核对背包")
+            if(gather)app.status("路线结束 · 发送 $pickups 次拾取，数量请核对背包")
+        }
+    }
+    private suspend fun waitField(){
+        delay(1600)
+        repeat(40){if(frame{sight.field(it)})return;delay(650)}
+        error("未识别到传送后的大世界")
+    }
+    private suspend fun teleport(target:Anchor){
+        app.status("前往 ${target.country} · ${target.name}")
+        if(frame{sight.field(it)}){press("m");delay(1250)}
+        fun isMap(b:Bitmap)=sight.find(b,"MapSettingsButton",.0,.8,.14,1.0,.72)!=null||
+            sight.find(b,"MapCloseButton",.84,.0,1.0,.16,.8)!=null
+        check(frame{isMap(it)}){"未检测到大地图，请从大世界启动"}
+        WorldMap(lib).use { map->
+            var switched=false
+            var previous=Double.MAX_VALUE
+            var blocked=0
+            for(attempt in 1..40){
+                val projection=frame{b->if(isMap(b))map.locate(b) else null}
+                if(!switched && (projection==null || projection.center().distance(target.pos)>1400) && target.country.isNotBlank()){
+                    switched=true
+                    click(Point(.907,.945))
+                    val label=frame{sight.read(it)}.firstOrNull{it.at.x>.64 && it.text.replace("蒙徳","蒙德").replace("挪德卡菜","挪德卡莱")==target.country}
+                    if(label!=null)click(label.at) else press("escape")
+                    delay(850)
+                    continue
+                }
+                checkNotNull(projection){"大地图特征不足，请切到地面并调整缩放"}
+                val p=projection.screen(target.pos)
+                if(p.x in .16.. .81 && p.y in .17.. .81) {
+                    click(p)
+                    repeat(3){
+                        val (go,words)=frame{b->sight.find(b,"GoTeleport",.69,.81,1.0,1.0,.76) to sight.read(b)}
+                        check(words.none{it.text.contains("尚未解锁")||it.text.contains("未激活")}){"请先解锁 ${target.name}"}
+                        val confirm=words.firstOrNull{it.text in setOf("传送","传送至") && it.at.x>.73&&it.at.y>.84}
+                        if(go!=null||confirm!=null){
+                            click(confirm?.at?:go!!)
+                            waitField()
+                            return
+                        }
+                        val option=words.firstOrNull{it.text==target.name && it.at.x>.2 && it.at.y in .16.. .83}
+                        if(option!=null)click(option.at) else delay(450)
+                    }
+                    error("未确认目标锚点，已暂停传送")
+                }
+                val distance=projection.center().distance(target.pos)
+                if(distance>=previous-8)blocked++ else blocked=0
+                check(blocked<3){"大地图拖动无响应"}
+                previous=distance
+                val dx=(.5-p.x).coerceIn(-.56,.56)
+                val dy=(.5-p.y).coerceIn(-.5,.5)
+                val origin=Point(.5-dx/2,.5-dy/2)
+                app.send("down","mouse",origin);delay(100)
+                for(i in 1..18){
+                    app.look((dx*1920/18).roundToInt(),(dy*1080/18).roundToInt(),origin.x+dx*i/18,origin.y+dy*i/18)
+                    delay(32)
+                }
+                delay(135);app.send("up","mouse",Point(origin.x+dx,origin.y+dy));delay(590)
+            }
+            error("未能在拖动范围内定位传送点")
+        }
+    }
+    private suspend fun words()=frame{sight.read(it)}
+    private suspend fun pickText(vararg labels:String, right:Boolean=false, bottom:Boolean=false):Boolean{
+        val options=words()
+        if(options.any{it.text.contains("购买")||it.text.contains("原石不足")||it.text.contains("支付")})return false
+        val found=options.firstOrNull{line->line.text in labels&&(!right||line.at.x>.55)&&(!bottom||line.at.y>.52)}?:return false
+        click(found.at);return true
+    }
+    private suspend fun guild(){
+        val route=parseRoute(lib.text("冒险家协会_${plan.guild}.json"))
+        collect(route,false)
+        suspend fun talk(label:String):Boolean {
+            repeat(10){
+                val (prompt,lines)=frame{b->sight.interact(b) to sight.read(b)}
+                val entry=lines.firstOrNull{it.at.x>.49&&it.text.contains(label)}
+                when {
+                    entry!=null->{click(entry.at);return true}
+                    prompt&&lines.any{it.text.contains("凯瑟琳")}->press("f")
+                    lines.any{it.text.contains("凯瑟琳")||it.text.contains("向着星辰")}->press("space")
+                    else->delay(240)
+                }
+                delay(480)
+            }
+            return false
+        }
+        if(talk("每日委托")){
+            app.status("协会 · 已选择每日委托奖励")
+            for(i in 1..9){
+                if(frame{sight.field(it)})break
+                val lines=words()
+                val bye=lines.firstOrNull{it.at.x>.5&&it.text.contains("再见")}
+                if(bye!=null)click(bye.at) else if(lines.any{it.text.contains("每日委托")})pickText("确认","确定",bottom=true)
+                else press("space")
+                delay(550)
+            }
+        }
+        check(talk("探索派遣")){"未找到凯瑟琳的探索派遣选项"}
+        delay(1100)
+        if(pickText("全部领取","一键领取","领取",bottom=true)){
+            delay(650)
+            val sent=pickText("再次派遣","一键派遣","重新派遣","全部派遣",bottom=true)
+            app.status(if(sent)"已选择再次派遣，请核对" else "已领取，未识别到再次派遣")
+        }else app.status("未发现已完成的派遣")
+        press("escape");delay(800)
+        pickText("再见","再见。","再见！",right=true)
+        backToField()
+    }
+    private suspend fun mail(){
+        check(frame{sight.field(it)}){"请从大世界开始领取邮件"}
+        press("escape");delay(1200)
+        val mail=frame{sight.find(it,"esc_mail_reward",.0,.05,.25,.86,.76)}
+        if(mail!=null){
+            click(mail)
+            val collect=frame{sight.find(it,"collect",.0,.7,1.0,1.0,.78)}
+            if(collect!=null)click(collect) else pickText("全部领取","一键领取",bottom=true)
+            delay(600)
+        } else app.status("未识别到邮件附件提示")
+        backToField()
+    }
+    private suspend fun pass(){
+        check(frame{sight.field(it)}){"请从大世界开始领取纪行"}
+        press("f4");delay(1550)
+        check(words().any{it.text.contains("纪行")||it.text.contains("本周任务")}){"未识别到纪行页"}
+        for(tab in listOf(.5,.447)){
+            click(Point(tab,.042))
+            val claim=words().firstOrNull{it.at.y>.78 && it.at.x>.66 && it.text in setOf("一键领取","领取","全部领取")}
+            if(claim!=null){click(claim.at);delay(850);if(words().any{it.text.contains("获得")})press("escape")}
+        }
+        backToField()
+    }
+    private suspend fun craft(){
+        val country=plan.guild.takeIf{it in setOf("蒙德","枫丹","璃月","稻妻")}?:"蒙德"
+        collect(parseRoute(lib.text("合成台_$country.json")),false)
+        check(frame{sight.interact(it)}&&words().any{it.text.contains("合成")}){"未找到合成台"}
+        press("f");delay(1500)
+        check(pickText("浓缩树脂")){"没有找到浓缩树脂配方"}
+        val lines=words()
+        check(lines.any{it.text.contains("浓缩树脂")} && lines.none{it.text.contains("不足")}){"未能确认树脂配方或材料不足"}
+        check(pickText("合成",right=true,bottom=true)){"未找到合成按钮"}
+        check(words().any{it.text.contains("浓缩树脂")}&&pickText("确认","确定","合成",bottom=true)){"未能确认合成，请核对"}
+        delay(1500);backToField()
+    }
+    private suspend fun cook(){
+        check(words().any{it.text.contains("烹饪")}){"请先选择已熟练的食谱"}
+        check(pickText("自动烹饪",bottom=true)){"食谱未解锁自动烹饪"}
+        delay(750)
+        if(words().any{it.text.contains("烹饪")})pickText("确定","确认","烹饪",bottom=true)
+        app.status("已执行自动烹饪，请核对食物数量")
+    }
+    private suspend fun boss(){
+        val name=words().firstOrNull{it.at.y in .025.. .17 && it.at.x in .31.. .69&&it.text.length>=3}?.text?:error("未识别到首领名称")
+        repeat(plan.repeat){
+            if(words().none{it.text==name}){app.status("首领名称消失，停止战斗");return}
+            perform(rotation.ops)
+        }
+    }
+    private suspend fun trigger(m:Mission){
+        while(currentCoroutineContext().isActive){
+            val point=frame{b->
+                if(m==Mission.LOOT){
+                    if(sight.field(b)&&sight.interact(b)&&sight.read(b).any{line->line.at.x in .51.. .82&&sight.isMaterial(line.text)})Point(0.0,0.0) else null
+                }else if(sight.find(b,"chat_history",.0,.0,.4,.18,.74)!=null){
+                    sight.find(b,"icon_option",.48,.15,.97,.89,.78)?:Point(.5,.9)
+                }else null
+            }
+            if(point!=null)if(m==Mission.LOOT)press("f") else click(point)
+            delay(350)
         }
     }
 }

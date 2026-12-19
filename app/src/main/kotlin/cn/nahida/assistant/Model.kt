@@ -21,10 +21,18 @@ fun userAgent(mode:Mode, original:String):String {
 }
 
 enum class Mission(val label:String, val note:String) {
-    DOMAIN("日常刷本","从单人秘境选关或挑战起点开始"),
+    DOMAIN("日常刷本","按名称或掉落物选择秘境，自动传送"),
     DAILY("每日委托","冒险之证 · 领取历练点委托奖励"),
     ROUTE("材料采集","按 BetterGI 路线追踪并拾取材料"),
-    COMBAT("自动战斗","按队伍顺序执行战斗策略")
+    COMBAT("自动战斗","按队伍顺序执行战斗策略"),
+    GUILD("凯瑟琳与派遣","传送到协会，领取委托奖励并尝试再次派遣"),
+    PASS("领取纪行","检查并领取纪行任务和等级奖励"),
+    MAIL("领取邮件","从派蒙菜单打开邮箱并领取附件"),
+    CRAFT("合成浓缩树脂","前往合成台，每次尝试合成一枚"),
+    BOSS("首领战斗","从首领战斗区域开始，识别结束后停止"),
+    COOK("自动烹饪","从已选食谱界面开始，使用自动烹饪"),
+    LOOT("自动拾取","大世界跟随拾取，手动停止"),
+    STORY("自动剧情","桌面模式下持续识别对话，手动停止")
 }
 data class Point(val x:Double,val y:Double) {
     fun distance(p:Point)=kotlin.math.hypot(x-p.x,y-p.y)

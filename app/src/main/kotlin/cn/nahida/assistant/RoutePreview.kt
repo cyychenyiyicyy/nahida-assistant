@@ -13,7 +13,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.graphics.drawscope.clipRect
 import kotlinx.coroutines.*
-import org.json.JSONObject
+
 import kotlin.math.*
 
 private data class Preview(val image:Bitmap?,val route:List<Step>,val nearest:String,val issue:String?,val total:Int)
@@ -36,12 +36,8 @@ private data class Preview(val image:Bitmap?,val route:List<Step>,val nearest:St
                 android.graphics.Canvas(bitmap).drawBitmap(src,side/2f-it.x(first).toFloat(),side/2f-it.y(first).toFloat(),null)
                 src.recycle();bitmap
             }
-            val pts=JSONObject(lib.text("tp.json")).getJSONArray("data").getJSONObject(0).getJSONArray("points")
-            val nearest=(0 until pts.length()).map{pts.getJSONObject(it)}.filter{it.has("position")}.minByOrNull{
-                val a=it.getJSONArray("position")
-                Point(a.getDouble(0),a.getDouble(2)).distance(first)
-            }
-            val name=nearest?.let{it.optString("country")+" · "+it.optJSONArray("areas")?.optString(0).orEmpty()+" "+it.optString("name")}.orEmpty()
+            val anchor=lib.nearest(first)
+            val name=anchor.country+" · "+anchor.area+" "+anchor.name
             val issue=runCatching{validateRoute(path)}.exceptionOrNull()?.message
             Preview(img,path,name,issue,all.size)
         } }catch(e:CancellationException){throw e}catch(e:Exception){ failed=true }
@@ -73,7 +69,7 @@ private data class Preview(val image:Bitmap?,val route:List<Step>,val nearest:St
                     }
                 }
                 Text("附近传送点  ${data.nearest}\n起点  ${start.x.toInt()}, ${start.y.toInt()}   ·   ${data.route.size} 个点")
-                Text(data.issue?:"请先传送到起点附近，并将小地图设置为固定方向。绿点为起点。",color=if(data.issue==null)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                Text(data.issue?:"将自动传送至起点附近，请固定小地图方向。绿点为起点。",color=if(data.issue==null)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
             }
         }
     },confirmButton={TextButton({choose(index)},enabled=view!=null&&view?.issue==null){Text("选用路线")}},dismissButton={TextButton(close){Text("关闭")}})

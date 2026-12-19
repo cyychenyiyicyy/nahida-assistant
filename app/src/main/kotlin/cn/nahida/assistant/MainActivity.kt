@@ -39,7 +39,7 @@ private val paper=Color(0xfff4f7ef)
 private val round=RoundedCornerShape(22.dp)
 private val navigation=listOf("首页" to Icons.Rounded.Home,"任务" to Icons.Rounded.Checklist,"游玩" to Icons.Rounded.SportsEsports,
     "脚本" to Icons.Rounded.Map,"记录" to Icons.Rounded.History)
-private val missionIcons=listOf(Icons.Rounded.Castle,Icons.Rounded.EventAvailable,Icons.Rounded.Spa,Icons.Rounded.Bolt)
+private val missionIcons=listOf(Icons.Rounded.Castle,Icons.Rounded.EventAvailable,Icons.Rounded.Spa,Icons.Rounded.Bolt,Icons.Rounded.Explore,Icons.Rounded.CardGiftcard,Icons.Rounded.Mail,Icons.Rounded.Science,Icons.Rounded.Shield,Icons.Rounded.Restaurant,Icons.Rounded.Backpack,Icons.Rounded.Forum)
 
 class MainActivity:ComponentActivity() {
     override fun onCreate(savedInstanceState:Bundle?) {
@@ -101,6 +101,9 @@ class MainActivity:ComponentActivity() {
     var routes by remember { mutableStateOf(listOf<Route>()) }
     var query by remember { mutableStateOf("") }
     var battle by remember { mutableStateOf(false) }
+    var nation by remember{mutableStateOf("全部国家")}
+    var category by remember{mutableStateOf("地方特产")}
+    var material by remember{mutableStateOf("")}
     var selected by remember { mutableStateOf<Route?>(null) }
     var busy by remember { mutableStateOf(false) }
     var warning by remember { mutableStateOf<Mode?>(null) }
@@ -133,16 +136,22 @@ class MainActivity:ComponentActivity() {
                 if(raw.trimStart().startsWith("{")){
                     val steps=parseRoute(raw);validateRoute(steps)
                     withContext(Dispatchers.IO){ctx.openFileOutput("route.json",0).bufferedWriter().use{it.write(raw)}}
-                    save(plan.copy(routeId=-1,section=0));toast("已导入 ${steps.size} 个路线点")
+                    save(plan.copy(routeId=-1,section=0,allLegs=false));toast("已导入 ${steps.size} 个路线点")
                 }else{
                     require(raw.length<=60000){"战斗文本过长"}
-                    save(plan.copy(script=raw));battle=true;toast("已载入，请核对队伍和策略")
+                    save(plan.copy(script=raw,recommend=false));battle=true;toast("已载入，请核对队伍和策略")
                 }
             } catch(e:Exception){toast(e.message?:"导入失败")}
         }
     }
     val routeName=when(plan.routeId){-1->"已导入的采集路线";else->routes.getOrNull(plan.routeId)?.let{it.title+"  ·  第 "+(plan.section+1)+" 段"}?:"未选择路线"}
-    val filtered=remember(routes,query){routes.filter{it.title.contains(query.trim(),true)}}
+    val group=remember(routes,nation,category,query){
+        routes.filter{(query.isNotBlank()||it.kind==category)&&(nation=="全部国家"||it.nation==nation)&&it.title.contains(query.trim(),true)}
+    }
+    val groups=remember(group){group.groupBy{it.material}.entries.sortedBy{it.key}}
+    val filtered=remember(group,material){if(material.isBlank())emptyList()else group.filter{it.material==material}}
+    val scroll=androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(page,battle,nation,category,material){scroll.scrollToItem(0)}
     Scaffold(bottomBar={
         NavigationBar(tonalElevation=0.dp,containerColor=Color.White) {
             navigation.forEachIndexed { i,(name,icon)->
@@ -152,9 +161,7 @@ class MainActivity:ComponentActivity() {
         }
     }) { inset ->
         LazyColumn(Modifier.fillMaxSize().padding(inset),contentPadding=PaddingValues(18.dp,14.dp,18.dp,28.dp),
-            verticalArrangement=Arrangement.spacedBy(14.dp),state=androidx.compose.foundation.lazy.rememberLazyListState().let{ state ->
-                LaunchedEffect(page,battle){ state.scrollToItem(0) };state
-            }) {
+            verticalArrangement=Arrangement.spacedBy(14.dp),state=scroll) {
             item { Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 Image(painterResource(R.drawable.seed),null,Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)))
                 Text(if(page==0)"纳西妲小助手" else navigation[page].first,fontSize=23.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
@@ -189,6 +196,13 @@ class MainActivity:ComponentActivity() {
                 }
                 1->{
                     item{ Label("任务队列","打开开关加入计划，用箭头调整顺序。任务使用桌面 UA。") }
+                    item { Panel {
+                        Label("一键配好日常","可继续调整顺序。合成与刷本会使用游戏资源。")
+                        Choices(listOf("日常领奖","刷本后领奖","只领委托"),""){preset->
+                            val rewards=listOf(Mission.DAILY,Mission.GUILD,Mission.PASS,Mission.MAIL)
+                            save(plan.copy(queue=when(preset){"只领委托"->listOf(Mission.DAILY);"刷本后领奖"->listOf(Mission.DOMAIN)+rewards;else->rewards}))
+                        }
+                    } }
                     items(plan.queue+Mission.entries.filter{it !in plan.queue},key={it.name}){m->
                         val i=plan.queue.indexOf(m)
                         Panel {
@@ -196,6 +210,15 @@ class MainActivity:ComponentActivity() {
                                 Icon(missionIcons[m.ordinal],null,tint=pine)
                                 Box(Modifier.weight(1f)){ Label(m.label,m.note) }
                                 Switch(i>=0,{on->save(plan.copy(queue=if(on)plan.queue+m else plan.queue-m))})
+                            }
+                            if(m==Mission.DOMAIN) DomainChoice(lib,plan.domainId){id->
+                                save(plan.copy(domainId=id,queue=(plan.queue+Mission.DOMAIN).distinct()))
+                            }
+                            if(i>=0&&m==Mission.GUILD)Choices(listOf("蒙德","璃月","稻妻","须弥","枫丹","挪德卡莱"),plan.guild){save(plan.copy(guild=it))}
+                            if(i>=0&&m==Mission.ROUTE){
+                                Text(routeName,fontSize=13.sp)
+                                Row(verticalAlignment=Alignment.CenterVertically){Switch(plan.allLegs,{save(plan.copy(allLegs=it))});Text("  自动传送并连续执行全部路段",fontSize=13.sp)}
+                                TextButton({page=3;battle=false}){Text("更换路线")}
                             }
                             if(i>=0) Row(verticalAlignment=Alignment.CenterVertically) {
                                 Text("第 ${i+1} 项",Modifier.weight(1f),color=pine)
@@ -229,22 +252,37 @@ class MainActivity:ComponentActivity() {
                     if(battle) {
                         item { Panel {
                             Label("队伍与指令","按 1–4 号位填写角色，以逗号分隔。使用编号策略可留空。支持 BetterGI TXT 常用指令。")
+                            BattleConfig(lib,plan){save(it)}
                             OutlinedTextField(plan.party,{save(plan.copy(party=it))},label={Text("队伍顺序")},singleLine=true)
-                            OutlinedTextField(plan.script,{save(plan.copy(script=it))},label={Text("当前策略 · 自动保存")},minLines=4,maxLines=9)
-                            Row { TextButton({runCatching{plan.strategy()}.onSuccess{toast("校验通过 · ${it.size} 条动作")}.onFailure{toast(it.message?:"校验失败")}}){Text("校验策略")}
-                                TextButton({save(plan.copy(script=DEFAULT_SCRIPT))}){Text("恢复编号策略")} }
+                            if(!plan.recommend) OutlinedTextField(plan.script,{save(plan.copy(script=it))},label={Text("当前策略 · 自动保存")},minLines=4,maxLines=9)
+                            Row { TextButton({runCatching{if(plan.recommend)recommend(lib.combat,plan.members()).ops else plan.strategy()}.onSuccess{toast("校验通过 · ${it.size} 条动作")}.onFailure{toast(it.message?:"校验失败")}}){Text("校验策略")}
+                                TextButton({save(plan.copy(script=DEFAULT_SCRIPT,recommend=false))}){Text("恢复编号策略")} }
                         } }
                         item { Label("BetterGI 策略库","选择后载入编辑区。部分高级指令暂不支持，请校验后使用。") }
                         items(lib.combat.keys.toList()){name->
                             Text(name,Modifier.fillMaxWidth().background(Color.White,round).clickable{
-                                save(plan.copy(script=lib.combat.getValue(name)));toast("已载入 $name")
+                                save(plan.copy(script=lib.combat.getValue(name),recommend=false));scope.launch{scroll.scrollToItem(0)};toast("已载入 $name")
                             }.padding(16.dp))
                         }
                     } else {
                         item { Panel {
                             Label("当前采集路线",routeName)
-                            OutlinedTextField(query,{query=it},singleLine=true,modifier=Modifier.fillMaxWidth(),label={Text("搜索材料或区域")},leadingIcon={Icon(Icons.Rounded.Search,null)})
-                            Text("${filtered.size} 条路线  ·  支持导入 BetterGI JSON",color=sage,fontSize=13.sp)
+                            OutlinedTextField(query,{query=it;material=""},singleLine=true,modifier=Modifier.fillMaxWidth(),label={Text("搜索材料或区域")},leadingIcon={Icon(Icons.Rounded.Search,null)})
+                            Choices(listOf("地方特产","食材与炼金","矿物","敌人与魔物","锄地专区"),if(query.isBlank())category else ""){category=it;material="";query=""}
+                            Choices(listOf("全部国家","蒙德","璃月","稻妻","须弥","枫丹","纳塔","挪德卡莱","至冬"),nation){nation=it;material=""}
+                            if(material.isNotEmpty())TextButton({material=""}){Text("‹  返回材料列表    /    "+material)}
+                            Text(groups.size.toString()+" 类 · "+group.size+" 条路线 · 按地区筛选",color=sage,fontSize=13.sp)
+                        } }
+                        if(material.isEmpty())items(groups.chunked(2)){pair->
+                            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                                pair.forEach{entry->
+                                    Column(Modifier.weight(1f).background(Color.White,round).clickable{material=entry.key}.padding(15.dp)){
+                                        Text(entry.key,fontSize=16.sp,fontWeight=FontWeight.Bold)
+                                        Text(entry.value.map{it.nation}.distinct().take(2).joinToString(" / ")+" · "+entry.value.size+" 条",fontSize=12.sp,color=sage)
+                                    }
+                                }
+                                if(pair.size==1)Spacer(Modifier.weight(1f))
+                            }
                         } }
                         items(filtered,key={it.id}) { r ->
                             Row(Modifier.fillMaxWidth().background(if(r.id==plan.routeId)mint else Color.White,round).clickable{selected=r}.padding(15.dp),verticalAlignment=Alignment.CenterVertically){
@@ -265,7 +303,7 @@ class MainActivity:ComponentActivity() {
             }
         }
     }
-    selected?.let { r-> RouteDialog(lib,r,{selected=null}){save(plan.copy(routeId=r.id,section=it));selected=null;toast("已选择路线，请在任务页启用材料采集")} }
+    selected?.let { r-> RouteDialog(lib,r,{selected=null}){save(plan.copy(routeId=r.id,section=it,allLegs=false,queue=(plan.queue+Mission.ROUTE).distinct()));selected=null;toast("已加入任务，启动时自动传送")} }
     warning?.let { mode ->
         AlertDialog(onDismissRequest={warning=null},title={Text("进入云游戏前")},text={Text("请在平台网页自行登录、验证和排队。云游戏可能消耗时长，自动操作有误触和账号风险。秘境任务可能消耗原粹树脂。仅在游戏画面内使用，切到后台即停。")},
             confirmButton={TextButton({lib.prefs.edit().putBoolean("consent",true).apply();warning=null;launch(mode)}){Text("了解并继续")}},

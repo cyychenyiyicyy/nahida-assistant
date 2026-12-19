@@ -29,6 +29,8 @@ jobs:
             repo/pathing/地方特产
             repo/pathing/食材与炼金
             repo/pathing/矿物
+            repo/pathing/敌人与魔物
+            repo/pathing/锄地专区
             repo/combat
       - uses: actions/cache@v4
         with:
