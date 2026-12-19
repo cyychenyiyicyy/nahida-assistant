@@ -6,7 +6,8 @@ def adb(*args):
     return sp.check_output(['adb',*args],timeout=45)
 
 def screen(label):
-    for _ in range(6):
+    names=[]
+    for _ in range(10):
         time.sleep(1)
         try:
             adb('shell','uiautomator','dump','/sdcard/window.xml')
@@ -14,9 +15,18 @@ def screen(label):
         except (ET.ParseError,sp.CalledProcessError):
             continue
         names=[n.get('text') for n in data.iter('node')]
+        if 'Always allow' in names and 'OK' in names:
+            tap(data,'OK')
+            continue
+        if '了解并继续' in names and label=='自动对话 · 关':
+            tap(data,'了解并继续')
+            continue
         if label in names:
             print('found',label,flush=True)
             return data
+    shot('failure')
+    print(names[:60])
+    Path('ui/window.xml').write_bytes(adb('exec-out','cat','/sdcard/window.xml'))
     raise RuntimeError('missing '+label)
 
 def tap(tree,name):
@@ -39,12 +49,23 @@ try:
     tree=screen('当前采集路线')
     time.sleep(2)
     shot('routes')
+    tree=screen('当前采集路线')
+    row=next(n.get('text') for n in tree.iter('node') if '便携轴承' in n.get('text',''))
+    tap(tree,row)
+    tree=screen('选用路线')
+    time.sleep(3)
+    shot('map')
+    tap(tree,'关闭')
+    tree=screen('当前采集路线')
     tap(tree,'战斗策略')
     tree=screen('校验策略')
     shot('combat')
     tap(tree,'游玩')
     tree=screen('了解并继续')
+    shot('consent')
     tap(tree,'了解并继续')
+    time.sleep(4)
+    shot('enter')
     tree=screen('自动对话 · 关')
     assert any(n.get('text')=='自动拾取 · 关' for n in tree.iter('node'))
     assert all(n.get('text')!='开始' for n in tree.iter('node'))
@@ -58,4 +79,5 @@ try:
     assert all('自动拾取' not in n.get('text','') for n in tree.iter('node'))
     shot('desktop')
 finally:
-    Path('ui/log.txt').write_bytes(adb('logcat','-d','AndroidRuntime:E','*:S'))
+    Path('ui/activity.txt').write_bytes(adb('shell','dumpsys','activity','activities'))
+    Path('ui/log.txt').write_bytes(adb('logcat','-d','AndroidRuntime:E','ActivityTaskManager:I','chromium:E','*:S'))

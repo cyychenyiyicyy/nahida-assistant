@@ -51,8 +51,8 @@ class CloudActivity:ComponentActivity() {
         }
     }
     @SuppressLint("SetJavaScriptEnabled","ClickableViewAccessibility")
-    override fun onCreate(state:Bundle?) {
-        super.onCreate(state)
+    override fun onCreate(savedInstanceState:Bundle?) {
+        super.onCreate(savedInstanceState)
         lib=Library(this)
         provider=Provider.valueOf(intent.getStringExtra("provider")!!)
         mode=Mode.valueOf(intent.getStringExtra("mode")!!)
@@ -120,7 +120,8 @@ class CloudActivity:ComponentActivity() {
         root.addView(panel,FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=dp(5)})
         fun button(name:String,click:(Button)->Unit):Button {
             val btn=Button(this).apply {
-                text=name;textSize=12f;minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0
+                importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                isAllCaps=false;text=name;textSize=12f;minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0
                 setPadding(dp(9),0,dp(9),0);setTextColor(Color.WHITE);setBackgroundColor(Color.TRANSPARENT)
                 setOnClickListener{click(this)}
             }
@@ -226,6 +227,9 @@ class CloudActivity:ComponentActivity() {
         }
         check(ok){"无法读取本应用内的串流画面"}
         bitmap
+    }
+    suspend fun look(dx:Int,dy:Int){
+        check(task && js("window.nahida?.look($dx,$dy)")=="true"){"视角控制不可用"}
     }
     suspend fun send(kind:String,key:String,point:Point=Point(.5,.5)){
         check(task)

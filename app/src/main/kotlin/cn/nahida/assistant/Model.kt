@@ -8,7 +8,7 @@ enum class Provider(val label:String, val domains:Set<String>) {
     NETEASE("网易云游戏", setOf("cg.163.com","cg.163.net","cg-m.163.com"));
     fun entry(mode:Mode) = when(this) {
         OFFICIAL -> if (mode == Mode.PLAY) "https://ys.mihoyo.com/cloud/m/" else "https://ys.mihoyo.com/cloud/?autobegin=1"
-        NETEASE -> "https://cg.163.com/"
+        NETEASE -> "https://cg.163.com/#/search?key=%E5%8E%9F%E7%A5%9E"
     }
 }
 
@@ -50,18 +50,24 @@ fun parseCombat(raw:String, party:List<String>):List<Op> {
     val held=mutableSetOf<String>()
     val pattern=Regex("([a-z0-9]+)(?:\\(([^()]*)\\))?")
     require(party.size <= 4 && party.distinct().size == party.size) { "请按 1–4 号位填写不重复的角色名" }
+    val roster=raw.lineSequence().map{it.substringBefore("//").substringBefore("#").trim()}.filter{it.isNotEmpty()}
+        .map{it.substringBefore(' ').substringBefore('\t')}.toSet()
+    val filterParty=roster.size>4 && party.isNotEmpty()
+    if(filterParty)require(party.all { it in roster }){"此策略没有覆盖已填写的全部角色"}
     raw.removePrefix("\uFEFF").lineSequence().forEachIndexed { index,src ->
         val line=src.substringBefore("//").substringBefore("#").trim()
         if(line.isEmpty()) return@forEachIndexed
         val parts=line.split(Regex("\\s+"),limit=2)
         require(parts.size==2) { "第 ${index+1} 行应为角色名或队伍编号加动作" }
+        if(filterParty && parts[0] !in party)return@forEachIndexed
         val slot=parts[0].toIntOrNull() ?: (party.indexOf(parts[0])+1)
         require(slot in 1..4) { "请先设置 ${parts[0]} 的队伍位置" }
         ops+=Op(slot.toString(),120)
         ops+=Op("wait",260)
-        for(token in parts[1].lowercase().replace('，',',').split(',').map{it.trim()}.filter{it.isNotEmpty()}) {
+        for(token in parts[1].lowercase().replace('，',',').split(Regex(",(?![^()]*[)])")).map{it.trim()}.filter{it.isNotEmpty()}) {
             val m=pattern.matchEntire(token) ?: error("不支持的指令 $token")
-            val (cmd,arg)=m.destructured
+            val (word,arg)=m.destructured
+            val cmd=when(word){"skill"->"e";"burst"->"q";"j"->"jump";else->word}
             fun duration(default:Long):Long {
                 if(arg.isEmpty()) return default
                 val seconds=arg.toDoubleOrNull() ?: error("时长格式错误 $token")
@@ -70,6 +76,25 @@ fun parseCombat(raw:String, party:List<String>):List<Op> {
             }
             ops+=when(cmd){
                 "attack","charge","wait" -> Op(cmd,duration(if(cmd=="attack") 150 else 600))
+                "click","mousedown","mouseup" -> {
+                    val button=when(arg){ "","left"->"mouse";"middle"->"middle";"right"->"right";else->error("未知鼠标按键") }
+                    if(cmd=="mousedown")require(held.add(button))
+                    if(cmd=="mouseup")require(held.remove(button))
+                    Op(when(cmd){"mousedown"->"keydown/$button";"mouseup"->"keyup/$button";else->button})
+                }
+                "walk" -> {
+                    val pair=arg.split(',').map{it.trim()}
+                    require(pair.size==2&&pair.first() in listOf("w","a","s","d"))
+                    val sec=pair.last().toDouble()
+                    require(sec in 0.0..10.0)
+                    Op(pair.first(),(sec*1000).toLong())
+                }
+                "moveby" -> {
+                    val pair=arg.split(',').map{it.trim().toInt()}
+                    require(pair.size==2&&pair.all{it in -5000..5000})
+                    Op("move/${pair[0]}/${pair[1]}")
+                }
+                "ready","check" -> Op(cmd)
                 "dash" -> Op("shift",duration(130))
                 "jump" -> Op("space",duration(100))
                 "e" -> Op("e",if(arg=="hold") 850 else if(arg=="press") 90 else duration(90))

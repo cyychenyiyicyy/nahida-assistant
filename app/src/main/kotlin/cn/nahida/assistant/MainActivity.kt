@@ -3,6 +3,7 @@ package cn.nahida.assistant
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,12 +16,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,6 +44,7 @@ private val missionIcons=listOf(Icons.Rounded.Castle,Icons.Rounded.EventAvailabl
 class MainActivity:ComponentActivity() {
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         val library=Library(this)
         setContent {
             MaterialTheme(colorScheme=lightColorScheme(primary=pine,onPrimary=Color.White,background=paper,surface=Color.White,
@@ -62,7 +64,7 @@ class MainActivity:ComponentActivity() {
     Column(Modifier.fillMaxWidth().background(Color.White,round).padding(17.dp),verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
 }
 @Composable private fun Banner(count:Int,cloud:String,launch:()->Unit) {
-    Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xff10473f),Color(0xff26745c))),round)) {
+    Box(Modifier.fillMaxWidth().clip(round).background(Brush.linearGradient(listOf(Color(0xff10473f),Color(0xff26745c))),round)) {
         Canvas(Modifier.matchParentSize()) {
             val o=Offset(size.width*.87f,size.height*.37f)
             val d=size.height*.41f
@@ -72,7 +74,7 @@ class MainActivity:ComponentActivity() {
                 val tip=polar(theta,d)
                 val a=polar(theta+.65,d*.62f)
                 val b=polar(theta-.65,d*.62f)
-                val leaf=Path().apply { moveTo(o.x,o.y);quadraticBezierTo(a.x,a.y,tip.x,tip.y);quadraticBezierTo(b.x,b.y,o.x,o.y) }
+                val leaf=Path().apply { moveTo(o.x,o.y);quadraticTo(a.x,a.y,tip.x,tip.y);quadraticTo(b.x,b.y,o.x,o.y) }
                 drawPath(leaf,Color(0xffc9e69d).copy(alpha=if(i%2==0).28f else .14f))
                 drawCircle(Color(0xfff4e6ae),3.dp.toPx(),polar(theta,d*1.13f))
             }
@@ -91,7 +93,7 @@ class MainActivity:ComponentActivity() {
 
 @Composable private fun Garden(lib:Library) {
     val scope=rememberCoroutineScope()
-    val ctx=LocalContext.current as ComponentActivity
+    val ctx=lib.ctx as ComponentActivity
     var page by remember{mutableIntStateOf(0)}
     var plan by remember { mutableStateOf(lib.plan()) }
     var provider by remember { mutableStateOf(Provider.valueOf(lib.prefs.getString("provider","OFFICIAL")!!)) }
@@ -154,7 +156,7 @@ class MainActivity:ComponentActivity() {
                 LaunchedEffect(page,battle){ state.scrollToItem(0) };state
             }) {
             item { Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                Image(painterResource(R.drawable.seed),null,Modifier.size(38.dp))
+                Image(painterResource(R.drawable.seed),null,Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)))
                 Text(if(page==0)"纳西妲小助手" else navigation[page].first,fontSize=23.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
                 Text("预览版",Modifier.background(mint,round).padding(10.dp,5.dp),color=pine,fontSize=12.sp)
             } }

@@ -22,6 +22,12 @@ class PlanTest {
             assertTrue(raw,runCatching{parseCombat(raw,emptyList())}.isFailure)
         }
     }
+    @Test fun multiTeam(){
+        val ops=parseCombat("甲 skill,burst,check,ready\n乙 moveby(0, 320),click(middle)\n丙 e\n丁 e\n戊 unknown", listOf("乙","甲"))
+        assertEquals("2",ops.first().code)
+        assertTrue(ops.any{it.code=="move/0/320"})
+        assertTrue(ops.any{it.code=="middle"})
+    }
     @Test fun path(){
         val route=parseRoute("""{"positions":[{"type":"teleport","x":100,"y":-5},{"type":"target","x":103,"y":-1}]}""")
         validateRoute(route)

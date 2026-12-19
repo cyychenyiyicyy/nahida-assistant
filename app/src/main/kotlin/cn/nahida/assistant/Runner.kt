@@ -44,7 +44,7 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
         if(frame{sight.field(it)}){press("f1");delay(1350)}
         var opened=false
         repeat(6){
-            val (btn,lines)=frame{ b-> sight.find(b,"btn_claim_encounter_points_rewards",.25,.25,1.0,1.0,.76) to sight.read(b) }
+            val (btn,lines)=frame{ b-> sight.find(b,"btn_claim_encounter_points_rewards",.63,.41,1.0,1.0,.76) to sight.read(b) }
             if(btn!=null){
                 click(btn);delay(900)
                 val award=frame{sight.read(it)}.any{it.text.contains("获得")||it.text.contains("已领取")||it.text.contains("4/4")}
@@ -82,6 +82,17 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
             when {
                 code.startsWith("keydown/") -> {val k=code.substringAfter('/');app.send("down",k);held.add(k)}
                 code.startsWith("keyup/") -> {val k=code.substringAfter('/');app.send("up",k);held.remove(k)}
+                code=="ready" -> {
+                    for(i in 0 until 12){
+                        if(frame{b->(1..4).any{sight.find(b,"index_$it",.84,.12,1.0,.72,.75)!=null}})break
+                        delay(150)
+                    }
+                }
+                code=="check" -> if(endOnWin && held.isEmpty() && frame{sight.read(it)}.any{it.text.contains("挑战达成")||it.text.contains("挑战失败")})return
+                code.startsWith("move/") -> {
+                    val (_,dx,dy)=code.split('/')
+                    app.look(dx.toInt(),dy.toInt())
+                }
                 code=="wait"->delay(ms)
                 code=="charge"->press("mouse",ms)
                 code=="attack"->{

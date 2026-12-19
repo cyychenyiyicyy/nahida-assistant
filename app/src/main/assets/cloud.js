@@ -186,13 +186,13 @@
     const up = kind === 'up';
     const s=source();
     if (!s && !up) return false;
-    const mouse=k==='mouse', sdk=isOfficial && window.__ysInputInject;
+    const mouse=['mouse','middle','right'].includes(k), button=k==='mouse'?'left':k, sdk=isOfficial && window.__ysInputInject;
     const info = mouse ? null : keyboard(k);
     const addr = mouse ? heldMouse : heldKeys;
     const id = mouse ? k : info[1];
     if (sdk) {
       try {
-        if (mouse) sdk[up?'mouseUp':'mouseDown']('left',x,y);
+        if (mouse) sdk[up?'mouseUp':'mouseDown'](button,x,y);
         else sdk[up?'keyUp':'keyDown'](info[1]);
         if (up) addr.delete(id); else if(mouse) addr.add(id); else addr.set(id,k);
         return true;
@@ -205,8 +205,9 @@
       width:area[2]*innerWidth,height:area[3]*innerHeight})},x*1920,y*1080);
     const layer=typeof document.elementFromPoint==='function' && document.elementFromPoint(point.clientX,point.clientY) || s;
     if(mouse) {
-      dispatchMouse(layer,'mousemove',point,{buttons:up?1:0});
-      dispatchMouse(layer,up?'mouseup':'mousedown',point,{button:0,buttons:up?0:1});
+      const mask = k==='middle'?4:k==='right'?2:1;
+      dispatchMouse(layer,'mousemove',point,{buttons:up?mask:0});
+      dispatchMouse(layer,up?'mouseup':'mousedown',point,{button:k==='middle'?1:k==='right'?2:0,buttons:up?0:mask});
       if(up) heldMouse.delete(id); else heldMouse.add(id);
     } else {
       if(up) heldKeys.delete(id); else heldKeys.set(id,k);
@@ -215,12 +216,20 @@
     }
     return true;
   }
+  function look(dx,dy) {
+    if(!desktop || !source() || !Number.isFinite(dx) || !Number.isFinite(dy)) return false;
+    if(isOfficial) {
+      try { window.__ysInputInject.mouseMove(dx,dy); return true; } catch (_) {}
+    }
+    dispatchMouse(source(),'mousemove',{clientX:innerWidth/2,clientY:innerHeight/2},{movementX:dx,movementY:dy});
+    return true;
+  }
   function stop() {
     for(const key of Array.from(heldKeys.values())) { try {send('up',key)} catch (_) {} }
-    if(heldMouse.size) { try {send('up','mouse')} catch (_) {} }
+    for(const k of Array.from(heldMouse)) { try {send('up',k)} catch (_) {} }
     heldKeys.clear(); heldMouse.clear();
     if (desktop && isOfficial) { try {window.__ysInputInject.releaseAll()} catch (_) {} }
   }
   if(typeof window.addEventListener==='function') window.addEventListener('pagehide',stop);
-  window.nahida = { viewport, stop, send };
+  window.nahida = { viewport, stop, send, look };
 })();
