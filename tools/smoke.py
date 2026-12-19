@@ -15,8 +15,8 @@ def screen(label):
         except (ET.ParseError,sp.CalledProcessError):
             continue
         names=[n.get('text') for n in data.iter('node')]
-        if 'Always allow' in names and 'OK' in names:
-            tap(data,'OK')
+        if 'Viewing full screen' in names and 'GOT IT' in names:
+            tap(data,'GOT IT')
             continue
         if '了解并继续' in names and label=='自动对话 · 关':
             tap(data,'了解并继续')
@@ -54,6 +54,8 @@ try:
     tap(tree,row)
     tree=screen('选用路线')
     time.sleep(3)
+    tree=screen('选用路线')
+    assert any('附近传送点' in n.get('text','') for n in tree.iter('node')), 'route map not loaded'
     shot('map')
     tap(tree,'关闭')
     tree=screen('当前采集路线')
@@ -78,6 +80,13 @@ try:
     tree=screen('开始')
     assert all('自动拾取' not in n.get('text','') for n in tree.iter('node'))
     shot('desktop')
+    tap(tree,'退出')
+    tree=screen('网易云游戏')
+    tap(tree,'网易云游戏')
+    tree=screen('游玩')
+    tap(tree,'游玩')
+    tree=screen('自动拾取 · 关')
+    shot('netease')
 finally:
     Path('ui/activity.txt').write_bytes(adb('shell','dumpsys','activity','activities'))
     Path('ui/log.txt').write_bytes(adb('logcat','-d','AndroidRuntime:E','ActivityTaskManager:I','chromium:E','*:S'))
