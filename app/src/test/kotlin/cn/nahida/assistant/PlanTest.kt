@@ -34,6 +34,17 @@ class PlanTest {
         assertEquals(Crop(10,170,266,314),streamCrop(10,170,256,144,listOf(0.0,0.0,1.0,1.0)))
         assertNull(streamCrop(24,260,720,405,listOf(-.5,0.0,1.0,1.0)))
     }
+    @Test fun pathCommands(){
+        val s=Step(Point(.0,.0),"path","combat_script","walk","wait(0.2);万叶 e(wait,hold),attack(0.2);keypress(F);walk(s, 0.2)")
+        validateRoute(listOf(s))
+        val ops=s.commands()
+        assertEquals(Op("wait",200),ops.first())
+        assertTrue(Op("actor/万叶",120) in ops)
+        assertTrue(Op("skillWait",850) in ops)
+        assertTrue(ops.any{it.code=="f"})
+        assertEquals("middle",s.copy(params="keydown(VK_LCONTROL),wait(1),keyup(VK_LCONTROL),keypress(VK_MBUTTON)").commands().last().code)
+        assertTrue(runCatching{validateRoute(listOf(s.copy(params="eval(alert())")))}.isFailure)
+    }
     @Test fun preset(){assertEquals(4,parseCombat(DEFAULT_SCRIPT,emptyList()).count{it.code=="attack"})}
     @Test fun mapping(){
         val items=parseCombat("// 测试\n纳西妲 e(hold), wait(0.5), q, attack(1.2)",listOf("钟离","纳西妲"))

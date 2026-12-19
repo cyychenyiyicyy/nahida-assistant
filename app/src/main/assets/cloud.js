@@ -196,7 +196,7 @@
     return true;
   }
   function keyboard(k) {
-    const special={space:[' ','Space',32],shift:['Shift','ShiftLeft',16],escape:['Escape','Escape',27],f1:['F1','F1',112],f4:['F4','F4',115]};
+    const special={ctrl:['Control','ControlLeft',17],space:[' ','Space',32],shift:['Shift','ShiftLeft',16],escape:['Escape','Escape',27],f1:['F1','F1',112],f4:['F4','F4',115]};
     if (special[k]) return special[k];
     if(!/^[a-z1-4]$/.test(k)) throw Error('key');
     return [k, (/\d/.test(k)?'Digit':'Key')+k.toUpperCase(),k.toUpperCase().charCodeAt(0)];

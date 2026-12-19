@@ -49,7 +49,7 @@ enum class Mission(val label:String, val note:String) {
 data class Point(val x:Double,val y:Double) {
     fun distance(p:Point)=kotlin.math.hypot(x-p.x,y-p.y)
 }
-data class Step(val pos:Point,val type:String,val action:String,val move:String)
+data class Step(val pos:Point,val type:String,val action:String,val move:String,val params:String="")
 fun parseRoute(raw:String):List<Step> {
     val root=JSONObject(raw.removePrefix("\uFEFF"))
     val points=root.getJSONArray("positions")
@@ -58,33 +58,53 @@ fun parseRoute(raw:String):List<Step> {
         val o=points.getJSONObject(i)
         val p=Point(o.getDouble("x"),o.getDouble("y"))
         require(p.x in -50000.0..50000.0 && p.y in -50000.0..50000.0) { "路线坐标超出范围" }
-        Step(p,o.optString("type","path"),o.optString("action",""),o.optString("move_mode","walk"))
+        Step(p,o.optString("type","path"),o.optString("action",""),o.optString("move_mode","walk"),o.optString("action_params",""))
     }
 }
 
 data class Op(val code:String,val ms:Long=80)
 const val DEFAULT_SCRIPT = "1 e, q, attack(2.0)\n2 e, q, attack(1.2)\n3 e, q, attack(1.2)\n4 e, q, attack(2.0)"
-private val validKeys = setOf("w","a","s","d","e","q","z","r","shift","space","1","2","3","4")
-fun parseCombat(raw:String, party:List<String>):List<Op> {
+private val validKeys = setOf("f","x","t","ctrl","w","a","s","d","e","q","z","r","shift","space","1","2","3","4")
+private fun keyName(key:String)=when(val name=key.removePrefix("vk_")){
+    "lcontrol","control","rcontrol"->"ctrl"
+    "lshift","rshift"->"shift"
+    "mbutton"->"middle"
+    "lbutton"->"mouse"
+    "rbutton"->"right"
+    else->name
+}
+fun Step.commands()=parseCombat(params,emptyList(),true)
+
+fun parseCombat(raw:String, party:List<String>,path:Boolean=false):List<Op> {
+    require(raw.length<=60000){"策略文本过长"}
     val ops=mutableListOf<Op>()
     val held=mutableSetOf<String>()
     val pattern=Regex("([a-z0-9]+)(?:\\(([^()]*)\\))?")
     require(party.size <= 4 && party.distinct().size == party.size) { "请按 1–4 号位填写不重复的角色名" }
     val roster=raw.lineSequence().map{it.substringBefore("//").substringBefore("#").trim()}.filter{it.isNotEmpty()}
         .map{it.substringBefore(' ').substringBefore('\t')}.toSet()
-    val filterParty=roster.size>4 && party.isNotEmpty()
+    val filterParty=!path && roster.size>4 && party.isNotEmpty()
     if(filterParty)require(party.all { it in roster }){"此策略没有覆盖已填写的全部角色"}
-    raw.removePrefix("\uFEFF").lineSequence().forEachIndexed { index,src ->
+    raw.removePrefix("\uFEFF").replace('；',';').replace(';','\n').replace('（','(').replace('）',')').lineSequence().forEachIndexed { index,src ->
         val line=src.substringBefore("//").substringBefore("#").trim()
         if(line.isEmpty()) return@forEachIndexed
-        val parts=line.split(Regex("\\s+"),limit=2)
-        require(parts.size==2) { "第 ${index+1} 行应为角色名或队伍编号加动作" }
-        if(filterParty && parts[0] !in party)return@forEachIndexed
-        val slot=parts[0].toIntOrNull() ?: (party.indexOf(parts[0])+1)
-        require(slot in 1..4) { "请先设置 ${parts[0]} 的队伍位置" }
-        ops+=Op(slot.toString(),120)
-        ops+=Op("wait",260)
-        for(token in parts[1].lowercase().replace('，',',').split(Regex(",(?![^()]*[)])")).map{it.trim()}.filter{it.isNotEmpty()}) {
+        val split=line.indexOfFirst{it.isWhitespace()}
+        val named=split>0 && line.take(split).none{it in "(,，)"}
+        val actor=if(named)line.take(split) else "当前角色"
+        val commands=if(named)line.drop(split).trim() else line
+        if(filterParty && actor !in party && actor!="当前角色")return@forEachIndexed
+        if(actor!="当前角色"){
+            val slot=actor.toIntOrNull() ?: (party.indexOf(actor)+1)
+            if(path && slot==0 && actor.toIntOrNull()==null){
+                require(actor.length in 1..16 && actor.all{it.isLetter()}){"未知角色名"}
+                ops+=Op("actor/"+actor,120)
+            }else{
+                require(slot in 1..4) { "请先设置 $actor 的队伍位置" }
+                ops+=Op(slot.toString(),120)
+            }
+            ops+=Op("wait",260)
+        }
+        for(token in commands.lowercase().replace('，',',').split(Regex(",(?![^()]*[)])")).map{it.trim()}.filter{it.isNotEmpty()}) {
             val m=pattern.matchEntire(token) ?: error("不支持的指令 $token")
             val (word,arg)=m.destructured
             val cmd=when(word){"skill"->"e";"burst"->"q";"j"->"jump";else->word}
@@ -117,12 +137,18 @@ fun parseCombat(raw:String, party:List<String>):List<Op> {
                 "ready","check" -> Op(cmd)
                 "dash" -> Op("shift",duration(130))
                 "jump" -> Op("space",duration(100))
-                "e" -> Op("e",if(arg=="hold") 850 else if(arg=="press") 90 else duration(90))
+                "e" -> {
+                    val flags=arg.split(',').map{it.trim()}
+                    if(flags.all{it in setOf("hold","press","wait","fast")}){
+                        Op(when{"wait" in flags->"skillWait";"fast" in flags->"skillFast";else->"e"},if("hold" in flags)850 else 90)
+                    }else Op("e",duration(90))
+                }
                 "keydown","keyup","keypress" -> {
-                    require(arg in validKeys) { "不支持的按键 $arg" }
-                    if(cmd=="keydown") require(held.add(arg))
-                    if(cmd=="keyup") require(held.remove(arg))
-                    Op(if(cmd=="keypress")arg else "$cmd/$arg")
+                    val key=keyName(arg)
+                    require(key in validKeys||key in listOf("mouse","middle","right")) { "不支持的按键 $arg" }
+                    if(cmd=="keydown") require(held.add(key))
+                    if(cmd=="keyup") require(held.remove(key))
+                    Op(if(cmd=="keypress")key else "$cmd/$key")
                 }
                 in validKeys -> Op(cmd,duration(90))
                 else -> error("当前预览版不支持 $token")

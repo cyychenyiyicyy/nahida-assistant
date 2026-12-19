@@ -29,6 +29,22 @@ class Library(val ctx:Context) {
         val a=JSONArray(text("combat_avatar.json"))
         (0 until a.length()).map{a.getJSONObject(it)}.associate{it.getString("name") to it.optString("elementalType").lowercase()}
     }
+    private val characters by lazy {
+        val a=JSONArray(text("combat_avatar.json"))
+        (0 until a.length()).map{a.getJSONObject(it)}
+    }
+    private val aliases by lazy {
+        buildMap<String,String>{
+            characters.forEach{row->
+                val name=row.getString("name")
+                val list=row.optJSONArray("alias")
+                for(i in 0 until (list?.length()?:0))put(list!!.getString(i),name)
+                put(name,name)
+            }
+        }
+    }
+    fun canonical(actor:String)=aliases[actor]?:actor
+    fun cooldown(actor:String?)=characters.firstOrNull{it.optString("name")==actor}?.optDouble("skillCD",0.0)?:0.0
     val avatars by lazy {
         val a=JSONArray(text("combat_avatar.json"))
         (0 until a.length()).map{a.getJSONObject(it).getString("name")}.filter{it!="未知角色"}
@@ -107,12 +123,13 @@ fun validateRoute(steps:List<Step>) {
     require(steps.any{it.type!="teleport"}){"该路段只有传送点"}
     steps.forEachIndexed { i,s ->
         require(s.type in setOf("teleport","path","target","orientation") && (i==0 || s.type!="teleport")){"第 ${i+1} 点需要手动传送，请选单段路线"}
-        require(s.action in setOf("","log_output","stop_flying","use_gadget","nahida_collect","pick_around","mining","fight","anemo_collect","hydro_collect","electro_collect","pyro_collect","force_tp","up_down_grab_leaf")){"暂不支持动作 ${s.action}"}
+        require(s.action in setOf("","log_output","stop_flying","use_gadget","nahida_collect","pick_around","mining","fight","anemo_collect","hydro_collect","electro_collect","pyro_collect","force_tp","up_down_grab_leaf","combat_script")){"暂不支持动作 ${s.action}"}
+        if(s.action=="combat_script")s.commands()
         require(s.move in setOf("","walk","run","dash","jump","climb","swim","fly")){"暂不支持移动 ${s.move}"}
     }
 }
 fun Library.checkPlan(p:Plan) {
-    require(p.members().size<=4 && p.members().distinct().size==p.members().size){"请核对四个角色的位置"}
+    if(p.queue.any{it in setOf(Mission.COMBAT,Mission.DOMAIN,Mission.BOSS,Mission.ROUTE,Mission.LEYLINE)})require(p.members().size<=4 && p.members().distinct().size==p.members().size){"请核对四个角色的位置"}
     require(p.queue.dropLast(1).none{it==Mission.STORY||it==Mission.LOOT}){"持续辅助请放在最后一项"}
     require(p.queue.isNotEmpty()){"先选择一个任务"}
     if(Mission.TELEPORT in p.queue)require(anchors.any{it.id==prefs.getInt("anchor",-1)}){"请先选择传送点"}
@@ -121,6 +138,10 @@ fun Library.checkPlan(p:Plan) {
         require(p.routeId>=-1){"先到脚本页选择采集路线"}
         selectedRoutes(p).forEach { steps->
             validateRoute(steps)
+            if(p.members().isNotEmpty())steps.filter{it.action=="combat_script"}.flatMap{it.commands()}.filter{it.code.startsWith("actor/")}.forEach{
+                val actor=canonical(it.code.substringAfter('/'))
+                require(p.members().any{canonical(it)==actor}){"此路线需要角色 $actor"}
+            }
             steps.filter{it.action.endsWith("_collect")}.forEach{
                 if(p.members().isNotEmpty())require(elementSlot(p.members(),it.action)>0){"当前队伍没有适合 "+it.action+" 的角色"}
             }

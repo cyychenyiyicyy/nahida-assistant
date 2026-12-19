@@ -8,6 +8,8 @@ import kotlin.math.*
 class Runner(private val app:CloudActivity,private val lib:Library,private val sight:Sight,private val plan:Plan) {
     private var goal=1
     private var team=plan.members()
+    private var currentSlot=0
+    private val readyAt=mutableMapOf<Int,Long>()
     private var current:Rotation?=null
     private suspend fun party():List<String>{
         if(team.isEmpty()){
@@ -118,7 +120,17 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
     private suspend fun perform(ops:List<Op>,endOnWin:Boolean=false){
         var last=SystemClock.uptimeMillis()
         val held=mutableSetOf<String>()
-        for((code,ms) in ops){
+        if(ops.any{it.code.startsWith("actor/")})party()
+        val actors=team.map{lib.canonical(it)}
+        val resolved=ops.map{op->
+            if(op.code.startsWith("actor/")){
+                val name=lib.canonical(op.code.substringAfter('/'))
+                val slot=actors.indexOf(name)+1
+                require(slot>0){"未识别到 $name，请在战斗策略中设置队伍"}
+                op.copy(code=slot.toString())
+            }else op
+        }
+        for((code,ms) in resolved){
             if(endOnWin&&held.isEmpty()&&SystemClock.uptimeMillis()-last>3500){
                 if(frame{sight.read(it)}.any{it.text.contains("挑战达成")||it.text.contains("挑战成功")||it.text.contains("挑战失败")||it.text.contains("石化古树")})return
                 last=SystemClock.uptimeMillis()
@@ -136,6 +148,15 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
                 code.startsWith("move/") -> {
                     val (_,dx,dy)=code.split('/')
                     app.look(dx.toInt(),dy.toInt())
+                }
+                code in setOf("1","2","3","4")->{currentSlot=code.toInt();press(code,ms)}
+                code in setOf("skillWait","skillFast","e")->{
+                    val remaining=(readyAt[currentSlot]?:0L)-SystemClock.uptimeMillis()
+                    if(code=="skillFast"&&remaining>0)continue
+                    if(code=="skillWait"&&remaining>0)delay(remaining.coerceAtMost(30000))
+                    press("e",ms)
+                    val seconds=lib.cooldown(actors.getOrNull(currentSlot-1))
+                    readyAt[currentSlot]=SystemClock.uptimeMillis()+(seconds*1000).toLong()
                 }
                 code=="wait"->delay(ms)
                 code=="charge"->press("mouse",ms)
@@ -274,6 +295,11 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
                             heading=null
                         }else press("e",180)
                         delay(550)
+                    }
+                    "combat_script" -> {
+                        val ops=s.commands()
+                        perform(ops)
+                        if(ops.any{it.code.startsWith("move/")||it.code=="middle"})heading=null
                     }
                     "mining" -> repeat(4){press("mouse");delay(430)}
                     "fight" -> perform(rotation().ops)
