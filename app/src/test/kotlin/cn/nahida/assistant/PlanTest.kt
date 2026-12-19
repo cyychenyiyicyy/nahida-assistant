@@ -71,7 +71,7 @@ class PlanTest {
             for(i in 0 until routes.length()){
                 val raw=archive.getInputStream(archive.getEntry(i.toString())).bufferedReader().use{it.readText()}
                 val pts=runCatching{parseRoute(raw)}.getOrNull()?:continue
-                runCatching { validateRoute(pts) }.onSuccess { usable++ }
+                if(sections(pts).all{runCatching{validateRoute(it)}.isSuccess})usable++
                 val supported=sections(pts).count{runCatching{validateRoute(it)}.isSuccess}
                 if(supported>0)partial++
                 legs+=supported

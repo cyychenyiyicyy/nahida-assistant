@@ -38,6 +38,8 @@ def classify(category, parts, first):
         return parts[0],parts[1]
     nearest=min(anchors,key=lambda t:(t[0]-first['x'])**2+(t[1]-first['y'])**2)
     return nearest[2],parts[0].strip('「」')
+from collections import Counter
+actions,types,moves=Counter(),Counter(),Counter()
 routes = []
 bad = 0
 with zipfile.ZipFile(out/'routes.zip','w',zipfile.ZIP_DEFLATED) as z:
@@ -48,12 +50,16 @@ with zipfile.ZipFile(out/'routes.zip','w',zipfile.ZIP_DEFLATED) as z:
                 pts = item['positions']
                 if not pts or not all('x' in p and 'y' in p for p in pts): raise ValueError()
                 first = pts[0]
+                actions.update(str(p.get('action','')) for p in pts)
+                types.update(str(p.get('type','')) for p in pts)
+                moves.update(str(p.get('move_mode','')) for p in pts)
                 routes.append([str(f.relative_to(root/'pathing').with_suffix('')),len(pts),first['x'],first['y'],*classify(category,f.relative_to(root/'pathing'/category).parts,first)])
                 z.writestr(str(len(routes)-1),f.read_bytes())
             except (KeyError,ValueError,TypeError,IndexError):
                 bad += 1
 (out/'routes.json').write_text(json.dumps(routes,ensure_ascii=False),'utf-8')
 print('routes',len(routes),'skipped',bad, routes[:1])
+print('path usage', actions.most_common(38),types.most_common(14),moves.most_common(12))
 assert len(routes)>100
 combat = {f.stem:f.read_text('utf-8-sig') for f in sorted((root/'combat').rglob('*.txt'))}
 assert '神鹤万钟' in combat
