@@ -36,7 +36,7 @@ jobs:
         with:
           path: .ci/map.nupkg
           key: bettergi-map-1.0.26-bfe9fa05
-      - run: python3 tools/catalog.py && ./gradlew :app:assembleDebug -Pemulator=true
+      - run: python3 tools/catalog.py && ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -Pemulator=true
       - run: sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -46,6 +46,10 @@ jobs:
           disable-animations: true
           script: |
             adb install app/build/outputs/apk/debug/app-debug.apk
+            adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w cn.nahida.assistant.test/cn.nahida.assistant.EmbeddedCheck | tee capture.log
+            grep -q 'embedded_capture=passed' capture.log
+            adb shell pm clear cn.nahida.assistant
             python3 tools/smoke.py
       - uses: actions/upload-artifact@v4
         if: always()

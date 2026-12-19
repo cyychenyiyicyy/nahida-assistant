@@ -40,6 +40,7 @@ def classify(category, parts, first):
     return nearest[2],parts[0].strip('「」')
 from collections import Counter
 actions,types,moves=Counter(),Counter(),Counter()
+samples=Counter()
 routes = []
 bad = 0
 with zipfile.ZipFile(out/'routes.zip','w',zipfile.ZIP_DEFLATED) as z:
@@ -50,6 +51,10 @@ with zipfile.ZipFile(out/'routes.zip','w',zipfile.ZIP_DEFLATED) as z:
                 pts = item['positions']
                 if not pts or not all('x' in p and 'y' in p for p in pts): raise ValueError()
                 first = pts[0]
+                for point in pts:
+                    if point.get('action')=='combat_script':
+                        samples.update([str(point.get('action_params'))[:140]])
+                        if sum(samples.values())==1: print('first embedded',str(point)[:420])
                 actions.update(str(p.get('action','')) for p in pts)
                 types.update(str(p.get('type','')) for p in pts)
                 moves.update(str(p.get('move_mode','')) for p in pts)
@@ -59,6 +64,7 @@ with zipfile.ZipFile(out/'routes.zip','w',zipfile.ZIP_DEFLATED) as z:
                 bad += 1
 (out/'routes.json').write_text(json.dumps(routes,ensure_ascii=False),'utf-8')
 print('routes',len(routes),'skipped',bad, routes[:1])
+print('embedded scripts',samples.most_common(30))
 print('path usage', actions.most_common(38),types.most_common(14),moves.most_common(12))
 assert len(routes)>100
 combat = {f.stem:f.read_text('utf-8-sig') for f in sorted((root/'combat').rglob('*.txt'))}
