@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/smoke.yml','tools/smoke.py']
+    paths: ['.github/workflows/smoke.yml','tools/smoke.py','app/src/main/kotlin/**/Session*.kt','app/src/main/kotlin/**/MainActivity.kt','app/src/main/kotlin/**/CloudActivity.kt']
 permissions:
   contents: read
 jobs:

@@ -14,7 +14,7 @@ fun displayBox(width:Int,height:Int,desktop:Boolean):DisplayBox {
     val w=width.coerceAtLeast(1)
     val h=height.coerceAtLeast(1)
     if(!desktop) return DisplayBox(w,h,1f,0,0)
-    val fit=min(w,h*16.0/9).roundToInt().coerceAtLeast(1)
+    val fit=min(w.toDouble(),h*16.0/9).roundToInt().coerceAtLeast(1)
     val layout=max(1920,fit)
     return DisplayBox(layout,(layout*9.0/16).roundToInt(),fit.toFloat()/layout,
         (w-fit)/2,((h-fit*9.0/16)/2).roundToInt().coerceAtLeast(0))
