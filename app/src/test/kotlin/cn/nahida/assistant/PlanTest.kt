@@ -35,6 +35,28 @@ class PlanTest {
         assertThrows(IllegalArgumentException::class.java){ validateRoute(route+route) }
         assertThrows(IllegalArgumentException::class.java){ parseRoute("""{"positions":[]}""") }
     }
+    @Test fun bundledScripts(){
+        val root=java.io.File("build/catalog")
+        val routes=org.json.JSONArray(root.resolve("routes.json").readText())
+        assertEquals(3900,routes.length())
+        var usable=0
+        java.util.zip.ZipFile(root.resolve("routes.zip")).use{archive->
+            assertEquals(routes.length(),archive.size())
+            for(i in 0 until routes.length()){
+                val raw=archive.getInputStream(archive.getEntry(i.toString())).bufferedReader().use{it.readText()}
+                runCatching { validateRoute(parseRoute(raw)) }.onSuccess { usable++ }
+            }
+        }
+        assertTrue("没有足够可用的单段路线",usable>100)
+        val scripts=org.json.JSONObject(root.resolve("combat.json").readText())
+        assertEquals(22,scripts.length())
+        val ops=parseCombat(scripts.getString("神鹤万钟"),listOf("钟离","申鹤","枫原万叶","神里凌华"))
+        assertTrue(ops.size>20)
+        val summary="离线资源校验通过 $usable / 3900 条路线通过单段动作检查，22 份策略已装载。"
+        println(summary)
+        System.getenv("GITHUB_STEP_SUMMARY")?.let { java.io.File(it).appendText(summary+"\n") }
+        java.io.File("build/checked.txt").writeText(summary)
+    }
     @Test fun atlas(){
         val layer=Layer("test",200.0,500.0,3.0,0,1000,1000)
         assertTrue(layer.covers(Point(100.0,400.0)))

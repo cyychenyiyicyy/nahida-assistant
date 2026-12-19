@@ -43,6 +43,7 @@ jobs:
         run: ./gradlew :app:testDebugUnitTest :app:assembleRelease --console=plain
       - name: Verify packaged assets
         run: |
+          cat app/build/checked.txt
           apk=app/build/outputs/apk/release/app-release-unsigned.apk
           unzip -tq "$apk"
           unzip -Z1 "$apk" > files.txt
