@@ -88,3 +88,13 @@ import androidx.compose.ui.unit.*
         }
     }
 }
+
+@Composable fun ResinChoice(lib:Library){
+    var resin by remember{mutableStateOf(lib.prefs.getString("resin","原粹树脂").orEmpty())}
+    Text("领取奖励时使用",fontWeight=FontWeight.Medium)
+    Choices(listOf("原粹树脂","浓缩树脂"),resin){
+        resin=it
+        lib.prefs.edit().putString("resin",it).apply()
+    }
+    Text("没有所选树脂时会停止，不会自动购买或补充。",color=sage,fontSize=12.sp)
+}

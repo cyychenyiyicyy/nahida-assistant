@@ -63,6 +63,7 @@ try:
     hit('战斗')
     hit('日常刷本')
     screen('目标秘境')
+    adb('shell','input','swipe','520','1700','520','1190','420')
     hit('4')
     shot('domain')
     back()
@@ -74,6 +75,7 @@ try:
     hit('了解并继续')
     tree=screen('已登录，进入桌面任务')
     assert not any(n.get('text')=='开始运行' for n in tree.iter('node'))
+    time.sleep(6)
     shot('login')
     # Switch modes without submitting any account data or consuming cloud time.
     tap(tree,'已登录，进入桌面任务')
@@ -126,6 +128,7 @@ try:
     hit('网易云游戏')
     hit('手机登录')
     screen('已登录，返回首页')
+    time.sleep(8)
     shot('netease-login')
     back()
     hit('游玩')

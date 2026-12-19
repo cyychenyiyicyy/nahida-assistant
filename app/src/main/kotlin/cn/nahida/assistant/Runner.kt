@@ -177,6 +177,7 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
             check(entry){"未识别到秘境入口，已停止"}
             press("f");delay(2100)
         }
+        val preferred=lib.prefs.getString("resin","原粹树脂")
         var rounds=0
         var win=false
         var fighting=false
@@ -194,7 +195,7 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
             val enter=option("单人挑战","开始挑战","开始游戏")
             val again=option("继续挑战","再次挑战")
             val exit=option("离开秘境","退出秘境")
-            val resin=option("使用原粹树脂","使用20原粹树脂","使用原粹树脂×20")
+            val resin=if(preferred=="浓缩树脂")option("使用浓缩树脂","使用1浓缩树脂","使用浓缩树脂×1") else option("使用原粹树脂","使用20原粹树脂","使用原粹树脂×20")
             when {
                 has("原粹树脂不足")||has("补充原粹树脂")||has("是否消耗")||has("购买")||has("挑战失败")->error("树脂不足、失败或需确认，已停止")
                 spent&&(again!=null||exit!=null)->{
@@ -207,6 +208,7 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
                     click(again?:error("未找到继续挑战"))
                     entered=true;win=false;spent=false;fighting=false;walked=0;delay(4600)
                 }
+                win&&!spent&&resin==null&&(has("使用原粹树脂")||has("使用浓缩树脂")) -> error("没有找到$preferred，已停止")
                 win&&!spent&&resin!=null -> {click(resin);spent=true;delay(2200)}
                 !win&&(has("挑战达成")||has("挑战成功")||has("石化古树")) -> {
                     win=true;fighting=false;walked=0;app.status("挑战结束，寻找石化古树");delay(1600)
@@ -441,7 +443,7 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
         backToField()
     }
     private suspend fun craft(){
-        val country=plan.guild.takeIf{it in setOf("蒙德","枫丹","璃月","稻妻")}?:"蒙德"
+        val country=lib.prefs.getString("craftTown","蒙德").orEmpty().takeIf{it in setOf("蒙德","枫丹","璃月","稻妻")}?:"蒙德"
         collect(parseRoute(lib.text("合成台_$country.json")),false)
         check(frame{sight.interact(it)}&&words().any{it.text.contains("合成")}){"未找到合成台"}
         press("f");delay(1500)

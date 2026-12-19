@@ -27,6 +27,8 @@ fun SessionPanel(host:View,provider:Provider,mode:Mode,requested:Mode,full:Boole
     val loginPage=mode==Mode.LOGIN
     val desktop=mode==Mode.TASK
     var switching by remember{mutableStateOf(false)}
+    var livePlan by remember(solo){mutableStateOf(lib.session(solo))}
+    var goal by remember(solo){mutableIntStateOf(solo?.let{lib.goal(it)}?:1)}
     var small by remember{mutableStateOf(false)}
     var minimal by remember(full){mutableStateOf(false)}
     val title=when(mode){Mode.LOGIN->"手机登录";Mode.TASK->solo?.label?:"组合运行";Mode.PLAY->"自由游玩"}
@@ -71,13 +73,22 @@ fun SessionPanel(host:View,provider:Provider,mode:Mode,requested:Mode,full:Boole
                             if(desktop)TextButton({switching=true},enabled=!running){Text("切换任务")}
                         }
                         if(desktop){
-                            val plan=lib.session(solo)
-                            Text(plan.queue.joinToString("  →  "){it.label+if(it.counted)" × "+lib.goal(it) else ""},color=pine,fontWeight=FontWeight.Medium)
+                            Text(livePlan.queue.joinToString("  →  "){it.label+if(it.counted)" × "+(if(it==solo)goal else lib.goal(it)) else ""},color=pine,fontWeight=FontWeight.Medium)
                         }else{
                             ToggleLine("自动对话",talk,toggleTalk)
                             ToggleLine("自动拾取",pick,togglePick)
                         }
                         Text(message,color=sage,fontSize=14.sp,lineHeight=20.sp)
+                    }
+                    if(desktop && !running && solo!=null && solo.counted)Panel{
+                        if(solo==Mission.DOMAIN){
+                            DomainChoice(lib,livePlan.domainId){id->
+                                lib.save(lib.plan().copy(domainId=id))
+                                livePlan=lib.session(solo)
+                            }
+                            ResinChoice(lib)
+                        }
+                        CountGoal(lib,solo){goal=it}
                     }
                     if(desktop && events.isNotEmpty()){
                         Text("本次记录",fontWeight=FontWeight.Bold)
@@ -112,10 +123,10 @@ fun SessionPanel(host:View,provider:Provider,mode:Mode,requested:Mode,full:Boole
     if(switching)AlertDialog(onDismissRequest={switching=false},title={Text("切换任务")},text={
         LazyColumn{
             items(Mission.entries.toList()){m->
-                val available=m!=Mission.ROUTE||lib.plan().routeId>=-1
+                val available=(m!=Mission.ROUTE||lib.plan().routeId>=-1)&&(m!=Mission.TELEPORT||lib.prefs.contains("anchor"))
                 Row(Modifier.fillMaxWidth().clickable(enabled=available){choose(m);switching=false}.padding(vertical=14.dp)){
                     Text(m.label,Modifier.weight(1f),color=if(available)ink else sage)
-                    if(!available)Text("先选择路线",color=sage)
+                    if(!available)Text("请先设置目标",color=sage)
                     if(m==solo)Icon(Icons.Rounded.Check,null,tint=pine)
                 }
             }

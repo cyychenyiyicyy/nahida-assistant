@@ -100,9 +100,9 @@ private data class Launch(val mode:Mode,val mission:Mission?)
     }
 }
 
-@Composable private fun CountGoal(lib:Library,m:Mission){
+@Composable fun CountGoal(lib:Library,m:Mission,changed:(Int)->Unit={}){
     var count by remember(m){mutableIntStateOf(lib.goal(m))}
-    fun set(n:Int){count=n;lib.setGoal(m,n)}
+    fun set(n:Int){count=n;lib.setGoal(m,n);changed(n)}
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){
             Text(when(m){Mission.DOMAIN->"刷本次数";Mission.WOOD->"采伐次数";Mission.EAT->"恢复上限";else->"战斗轮数"},Modifier.weight(1f),fontWeight=FontWeight.Medium)
@@ -115,7 +115,7 @@ private data class Launch(val mode:Mode,val mission:Mission?)
 }
 
 private fun hint(m:Mission)=when(m){
-    Mission.DOMAIN->"选定秘境后从大世界自动传送。使用当前队伍和难度，领取奖励会消耗原粹树脂。"
+    Mission.DOMAIN->"选定秘境后从大世界自动传送。使用当前队伍和难度，只消耗你选定的树脂。"
     Mission.ROUTE->"已解锁起点附近的传送锚点即可。从大世界启动，固定小地图方向。"
     Mission.DAILY->"打开冒险之证，尝试领取已满足条件的历练点奖励。不会逐关代做随机委托。"
     Mission.BOSS->"先到首领附近，出现首领名称后开始。名称消失或达到轮数上限时停止。"
@@ -230,6 +230,7 @@ private fun hint(m:Mission)=when(m){
         Mission.ROUTE->if(plan.routeId>=-1)routeTitle else "按国家和材料选择路线"
         Mission.DOMAIN->(domainName?:"选择秘境或掉落物")+" · "+lib.goal(m)+" 次"
         Mission.COMBAT->(if(plan.recommend)"按队伍推荐" else "自定义策略")+" · "+lib.goal(m)+" 轮"
+        Mission.DAILY->"领取历练点奖励"
         Mission.GUILD->plan.guild+" · 每日奖励与探索派遣"
         else->m.note
     }
@@ -366,11 +367,16 @@ private fun hint(m:Mission)=when(m){
                     if(m==Mission.DOMAIN)item{Panel{
                         Label("目标秘境",domainName?:"未选择时，从选关页或挑战机关前开始")
                         DomainChoice(lib,plan.domainId){save(plan.copy(domainId=it))}
+                        ResinChoice(lib)
                     }}
                     if(m==Mission.GUILD||m==Mission.CRAFT)item{Panel{
                         Label("目标地区")
                         val towns=if(m==Mission.GUILD)listOf("蒙德","璃月","稻妻","须弥","枫丹","挪德卡莱") else listOf("蒙德","璃月","枫丹","稻妻")
-                        Choices(towns,plan.guild.takeIf{it in towns}?:"蒙德"){save(plan.copy(guild=it))}
+                        if(m==Mission.GUILD)Choices(towns,plan.guild){save(plan.copy(guild=it))}
+                        else{
+                            var craftTown by remember{mutableStateOf(lib.prefs.getString("craftTown","蒙德").orEmpty())}
+                            Choices(towns,craftTown){craftTown=it;lib.prefs.edit().putString("craftTown",it).apply()}
+                        }
                     }}
                     if(m==Mission.ROUTE)item{Panel{
                         Label("目标路线",routeName)
