@@ -7,7 +7,7 @@ import android.graphics.Color
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
-import android.webkit.WebView
+import android.webkit.*
 import kotlinx.coroutines.*
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
@@ -51,13 +51,22 @@ class EmbeddedCheck:Instrumentation(){
                                 c.fillStyle='#00ff00';c.fillRect(640,0,640,720);
                                 window.testPatternReady=true;
                                 </script></body></html>"""
-                            web.loadDataWithBaseURL("https://ys.mihoyo.com/cloud/",html,"text/html","UTF-8",null)
+                            val delegate=web.webViewClient
+                            web.webViewClient=object:WebViewClient(){
+                                override fun shouldInterceptRequest(view:WebView,request:WebResourceRequest):WebResourceResponse {
+                                    val content=if(request.isForMainFrame)html else ""
+                                    return WebResourceResponse("text/html","utf-8",content.byteInputStream())
+                                }
+                                override fun onPageFinished(view:WebView,url:String?)=delegate.onPageFinished(view,url)
+                            }
+                            web.loadUrl("https://ys.mihoyo.com/cloud/__local_test__")
                             suspend fun eval(code:String)=suspendCoroutine<String>{cont->web.evaluateJavascript(code){cont.resume(it?:"")}}
                             while(eval("window.testPatternReady")!="true")delay(150)
                             delay(900)
                             eval(lib.text("cloud.js"))
                             val viewport=eval("JSON.stringify(window.nahida.viewport())")
                             result.putString("viewport",viewport)
+                            result.putString("page",android.net.Uri.parse(web.url).scheme+" "+activity.lifecycle.currentState.name)
                             val bitmap=activity.capture()
                             check(bitmap.width==1280&&bitmap.height==720)
                             for(y in listOf(64,360,655))for(x in listOf(100,540,740,1180)){
