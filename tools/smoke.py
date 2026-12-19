@@ -1,0 +1,61 @@
+"""UI smoke test against a clean Android emulator. No real user account."""
+import subprocess as sp, re, time, xml.etree.ElementTree as ET
+from pathlib import Path
+
+def adb(*args):
+    return sp.check_output(['adb',*args],timeout=45)
+
+def screen(label):
+    for _ in range(6):
+        time.sleep(1)
+        try:
+            adb('shell','uiautomator','dump','/sdcard/window.xml')
+            data=ET.fromstring(adb('exec-out','cat','/sdcard/window.xml'))
+        except (ET.ParseError,sp.CalledProcessError):
+            continue
+        names=[n.get('text') for n in data.iter('node')]
+        if label in names:
+            print('found',label,flush=True)
+            return data
+    raise RuntimeError('missing '+label)
+
+def tap(tree,name):
+    n=next(n for n in tree.iter('node') if n.get('text')==name)
+    x,y,r,b=map(int,re.findall(r'\d+',n.get('bounds')))
+    adb('shell','input','tap',str((x+r)//2),str((y+b)//2))
+
+def shot(name):
+    Path('ui', name+'.png').write_bytes(adb('exec-out','screencap','-p'))
+
+Path('ui').mkdir(exist_ok=True)
+try:
+    adb('shell','am','start','-W','-n','cn.nahida.assistant/.MainActivity')
+    tree=screen('编辑计划')
+    shot('home')
+    tap(tree,'任务')
+    tree=screen('任务队列')
+    shot('tasks')
+    tap(tree,'脚本')
+    tree=screen('当前采集路线')
+    time.sleep(2)
+    shot('routes')
+    tap(tree,'战斗策略')
+    tree=screen('校验策略')
+    shot('combat')
+    tap(tree,'游玩')
+    tree=screen('了解并继续')
+    tap(tree,'了解并继续')
+    tree=screen('自动对话 · 关')
+    assert any(n.get('text')=='自动拾取 · 关' for n in tree.iter('node'))
+    assert all(n.get('text')!='开始' for n in tree.iter('node'))
+    shot('play')
+    tap(tree,'退出')
+    tree=screen('首页')
+    tap(tree,'首页')
+    tree=screen('启动任务')
+    tap(tree,'启动任务')
+    tree=screen('开始')
+    assert all('自动拾取' not in n.get('text','') for n in tree.iter('node'))
+    shot('desktop')
+finally:
+    Path('ui/log.txt').write_bytes(adb('logcat','-d','AndroidRuntime:E','*:S'))

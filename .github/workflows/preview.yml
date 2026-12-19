@@ -38,6 +38,7 @@ jobs:
           key: bettergi-map-1.0.26-bfe9fa05
       - name: Verify and bundle BetterGI resources
         run: python3 tools/catalog.py
+      - run: node --test tools/cloud.test.cjs
       - name: Test and assemble
         run: ./gradlew :app:testDebugUnitTest :app:assembleRelease --console=plain
       - name: Verify packaged assets
@@ -79,3 +80,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" *.apk *.sha256 -R "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "纳西妲小助手 $GITHUB_REF_NAME" --notes "Android 8+ · ARM64。首次登录及排队请在服务商网页完成。预览版，自动化与云游戏兼容性待真机验证。请阅读仓库说明中的操作起点、脚本限制与风险。"
+

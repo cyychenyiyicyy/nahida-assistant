@@ -1,0 +1,38 @@
+package cn.nahida.assistant
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class PlanTest {
+    @Test fun uaBoundary(){
+        val desktop=userAgent(Mode.TASK,"Chrome/145.3 Android Mobile")
+        assertTrue("Windows NT" in desktop && "Android" !in desktop && "Mobile" !in desktop)
+        val mobile=userAgent(Mode.PLAY,"Chrome/142.0")
+        assertTrue("Mobile" in mobile && "Android" in mobile && "142." in mobile)
+        for(p in Provider.entries)for(mode in Mode.entries) assertTrue(java.net.URI(p.entry(mode)).host in p.domains)
+    }
+    @Test fun preset(){assertEquals(4,parseCombat(DEFAULT_SCRIPT,emptyList()).count{it.code=="attack"})}
+    @Test fun mapping(){
+        val items=parseCombat("// 测试\n纳西妲 e(hold), wait(0.5), q, attack(1.2)",listOf("钟离","纳西妲"))
+        assertEquals("2",items.first().code)
+        assertTrue(Op("e",850) in items && Op("wait",500) in items)
+    }
+    @Test fun unsafeCommands(){
+        for(raw in listOf("","1 eval(alert())","1 keypress(f1)","1 wait(9999)","1 keydown(q)","1 keyup(e)","5 e","神里绫华 e")){
+            assertTrue(raw,runCatching{parseCombat(raw,emptyList())}.isFailure)
+        }
+    }
+    @Test fun path(){
+        val route=parseRoute("""{"positions":[{"type":"teleport","x":100,"y":-5},{"type":"target","x":103,"y":-1}]}""")
+        validateRoute(route)
+        assertEquals(5.0,route[0].pos.distance(route[1].pos),.001)
+        assertThrows(IllegalArgumentException::class.java){ validateRoute(route+route) }
+        assertThrows(IllegalArgumentException::class.java){ parseRoute("""{"positions":[]}""") }
+    }
+    @Test fun atlas(){
+        val layer=Layer("test",200.0,500.0,3.0,0,1000,1000)
+        assertTrue(layer.covers(Point(100.0,400.0)))
+        assertEquals(60.0,layer.x(Point(100.0,400.0)),.001)
+        assertFalse(layer.covers(Point(999.0,400.0)))
+    }
+}

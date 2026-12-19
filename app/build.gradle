@@ -11,7 +11,7 @@ android {
         targetSdk = 36
         versionCode = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
         versionName = (System.getenv('PREVIEW') ?: '0.1.0-dev')
-        ndk { abiFilters.add('arm64-v8a') }
+        ndk { abiFilters.add(providers.gradleProperty('emulator').isPresent() ? 'x86_64' : 'arm64-v8a') }
     }
     buildFeatures { compose = true }
     sourceSets.main.assets.srcDir('build/catalog')
@@ -33,3 +33,4 @@ dependencies {
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20250517'
 }
+
