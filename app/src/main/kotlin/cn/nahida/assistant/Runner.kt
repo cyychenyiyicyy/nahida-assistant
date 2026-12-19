@@ -69,6 +69,14 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
                     Mission.BOSS->boss()
                     Mission.LOOT,Mission.STORY->trigger(m)
                     Mission.DOMAIN->domains()
+                    Mission.TELEPORT->teleport(lib.anchors.first{it.id==lib.prefs.getInt("anchor",-1)})
+                    Mission.POT->quickPot()
+                    Mission.TRUST->potRewards()
+                    Mission.CARDS->cards()
+                    Mission.FORGE->forge()
+                    Mission.SALVAGE->salvage()
+                    Mission.LEYLINE->leyLine()
+                    Mission.TREASURE->treasure()
                 }
                 true
             } ?: error("任务超过 30 分钟，已停止")
@@ -443,6 +451,143 @@ class Runner(private val app:CloudActivity,private val lib:Library,private val s
             }
             if(point!=null)if(m==Mission.LOOT)press("f") else click(point)
             delay(350)
+        }
+    }
+    private suspend fun findIcon(name:String,x:Double=.0,y:Double=.0,r:Double=1.0,b:Double=1.0,score:Double=.80)=
+        frame{sight.find(it,name,x,y,r,b,score)}
+    private suspend fun quickPot(){
+        check(frame{sight.field(it)}){"请先返回大世界或尘歌壶"}
+        press("b");delay(1450)
+        val bag=words()
+        check(bag.any{it.text.contains("背包")||it.text.contains("道具")||it.text.contains("圣遗物")}||
+            findIcon("bag_artifact_unchecked",.05,.0,.95,.17)!=null){"未识别到背包"}
+        click(Point(1050.0/1920,50.0/1080))
+        val teapot=findIcon("SereniteaPotIcon",0.0,.08,.72,.96,.75)?:error("请先获得尘歌壶道具并将它显示在背包中")
+        click(teapot)
+        check(pickText("放置",right=true,bottom=true)){"未找到放置按钮"}
+        delay(1100)
+        repeat(8){
+            val lines=words()
+            if(lines.any{it.at.x in .48.. .84 && (it.text.contains("进入尘歌壶")||it.text.contains("离开尘歌壶"))}&&frame{sight.interact(it)}){
+                press("f");delay(1500)
+                val dialog=words()
+                if(dialog.any{it.text.contains("尘歌壶")} && dialog.none{it.text.contains("购买")})pickText("确认","确定",bottom=true)
+                waitField();return
+            }
+            delay(500)
+        }
+        error("未识别到尘歌壶进出提示")
+    }
+    private suspend fun potRewards(){
+        var entered=false
+        for(i in 1..8){
+            val text=words()
+            val trust=text.firstOrNull{it.text=="信任等阶"&&it.at.x>.48}
+            if(trust!=null){click(trust.at);delay(700);entered=true;break}
+            if(text.any{it.text.contains("洞天宝钱")||it.text.contains("洞天仙力")}){entered=true;break}
+            if(text.none{it.text.contains("阿圆")})break
+            if(frame{sight.interact(it)})press("f")else press("space")
+            delay(650)
+        }
+        check(entered){"请先站在阿圆旁边或进入信任等阶页面"}
+        var hits=0
+        for(icon in listOf("sereniteapot_love","sereniteapot_money")){
+            val point=findIcon(icon,score=.81)?:continue
+            click(point);delay(600);hits++
+            findIcon("sereniteapot_page_close")?.let{click(it)}
+        }
+        check(hits>0){"没有识别到可领取的洞天奖励图标"}
+        app.status("已点击 $hits 处洞天奖励，请核对")
+    }
+    private suspend fun treasure(){
+        val icon=findIcon("chest_F_icon",.46,.20,.87,.86,.80)
+        val options=words().filter{it.at.x in .5.. .86 && it.at.y in .23.. .84}
+        check(icon!=null && options.any{it.text.contains("宝箱")} && frame{sight.interact(it)}){"未发现可开启的宝箱，请靠近宝箱"}
+        press("f");delay(920)
+        repeat(10){
+            if(!frame{pickupPrompt(it)})return
+            press("f");delay(270)
+        }
+    }
+    private suspend fun leyLine(){
+        val challenge=words().firstOrNull{it.at.x in .48.. .88 &&
+            listOf("地脉溢口","启示之花","藏金之花","地脉之花").any{key->it.text.contains(key)}}
+        check(challenge!=null&&frame{sight.interact(it)}){"请先靠近地脉溢口，等待交互提示"}
+        press("f");delay(2000)
+        var started=false
+        repeat(28){
+            val text=words()
+            if(text.any{it.text.contains("挑战失败")})error("地脉挑战失败")
+            if(text.any{it.text.contains("挑战达成")||it.text.contains("挑战成功")||it.text.contains("地脉之花")}){
+                app.status("地脉挑战已结束，奖励由你手动领取")
+                return
+            }
+            if(text.any{it.text.contains("击败")||it.text.contains("剩余挑战时间")})started=true
+            if(!started){
+                check(it<4){"未识别到地脉挑战目标"};delay(650)
+            }else{
+                check(frame{sight.field(it)}){"已离开地脉挑战画面"}
+                perform(rotation().ops,true)
+            }
+        }
+        error("地脉战斗超出轮数上限")
+    }
+    private suspend fun salvage(){
+        if(frame{sight.field(it)}){press("b");delay(1400)}
+        findIcon("bag_artifact_unchecked",.08,.0,.9,.17)?.let{click(it)}
+        check(findIcon("bag_artifact_checked",.08,.0,.9,.17)!=null){"请打开背包的圣遗物页"}
+        click(findIcon("btn_artifact_salvage",.0,.78,1.0,1.0)?:error("未识别到圣遗物分解入口"))
+        delay(700)
+        val quick=words().firstOrNull{it.at.x<.32&&it.at.y>.82&&it.text.contains("快速选择")}
+        click(quick?.at?:error("未找到快速选择"))
+        val max=lib.prefs.getInt("stars",3).coerceIn(1,4)
+        val lines=words().filter{it.at.x<.33}
+        val excluded=(max+1..4).map{stars->
+            lines.firstOrNull{it.text.contains("${stars}星")||it.text.contains("${stars}★")}?.at
+                ?:error("未确认 $stars 星筛选项，已停止，请手动核对")
+        }
+        for(at in excluded)click(at)
+        app.status("已调整快速选择，目标 ≤ $max 星。请检查选中物品并手动确认分解")
+    }
+    private suspend fun cards(){
+        val order=lib.prefs.getString("cards","231").orEmpty()
+        require(order.matches(Regex("[123]{1,16}"))){"请设置有效的技能顺序"}
+        var step=0
+        var waiting=0
+        var acted=false
+        while(currentCoroutineContext().isActive){
+            val turn=findIcon("回合结束",.0,.1,.35,.85,.78)
+            if(turn==null){
+                if(findIcon("退出挑战",.0,.5,1.0,1.0)!=null){app.status("对局结束");return}
+                if(++waiting>35)error("等待己方行动超时，请处理换人、选牌或投骰后再启动")
+                if(waiting%5==0)app.status("等待己方行动 · 选牌和投骰请手动完成")
+                delay(1200);continue
+            }
+            waiting=0
+            val skill=order[step%order.length].digitToInt()
+            val at=Point(1-100.0*skill/1920,1-120.0/1080)
+            app.status("七圣召唤 · 第 ${step+1} 步，右起第 $skill 个技能")
+            click(at);delay(650)
+            if(findIcon("元素骰子不足",score=.78)!=null){
+                click(Point(.5,.5))
+                if(!acted||!lib.prefs.getBoolean("passTurn",false))error("骰子不足，请手动调和或结束回合")
+                val end=findIcon("回合结束",.0,.1,.35,.85,.78)?:error("没有找到回合结束")
+                click(end);delay(350);click(end);acted=false;delay(3000)
+            }else{
+                click(at);delay(2300);step++;acted=true
+                if(step>=order.length){app.status("技能序列已执行，请检查对局");return}
+            }
+        }
+    }
+    private suspend fun forge(){
+        val text=words()
+        check(text.any{it.text.contains("锻造")}){"请在铁匠的锻造队列页启动"}
+        var hits=0
+        repeat(4){
+            val btn=words().firstOrNull{it.text in setOf("全部领取","领取","领取产物","获取产物")&&it.at.y>.55}
+            if(btn==null){app.status("已点击 $hits 次锻造领取");return}
+            click(btn.at);delay(500);hits++
+            if(words().any{it.text.contains("获得")}){press("escape");delay(700)}
         }
     }
     private suspend fun wood(){

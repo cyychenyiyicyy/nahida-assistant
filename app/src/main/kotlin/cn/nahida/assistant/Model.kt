@@ -36,7 +36,15 @@ enum class Mission(val label:String, val note:String) {
     WOOD("采伐木材","在树林中使用已装备的王树瑞佑"),
     MUSIC("自动演奏","六键白色谱面 · 默认 A S D J K L 键位"),
     EAT("低血量恢复","识别红血和营养袋后使用恢复食物"),
-    STORY("自动剧情","桌面模式下持续识别对话，手动停止")
+    STORY("自动剧情","桌面模式下持续识别对话，手动停止"),
+    TELEPORT("快速传送","按区域搜索锚点，从大世界开图传送"),
+    TREASURE("开启宝箱","靠近宝箱，识别交互提示后开启并拾取掉落"),
+    LEYLINE("地脉之花","在地脉溢口前开始，激活并战斗，树脂领奖需手动完成"),
+    POT("进出尘歌壶","打开背包，放置道具，识别进入或离开提示"),
+    TRUST("洞天奖励","从阿圆身旁或信任等阶页领取好感和洞天宝钱"),
+    FORGE("领取锻造","在铁匠的锻造队列页领取已完成物品"),
+    CARDS("七圣召唤","己方行动阶段按顺序释放技能。选牌、投骰和换人需手动完成"),
+    SALVAGE("圣遗物筛选","进入分解页并按星级调整快速选择，最后由你确认")
 }
 data class Point(val x:Double,val y:Double) {
     fun distance(p:Point)=kotlin.math.hypot(x-p.x,y-p.y)

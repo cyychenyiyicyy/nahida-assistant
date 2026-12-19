@@ -115,6 +115,8 @@ fun Library.checkPlan(p:Plan) {
     require(p.members().size<=4 && p.members().distinct().size==p.members().size){"请核对四个角色的位置"}
     require(p.queue.dropLast(1).none{it==Mission.STORY||it==Mission.LOOT}){"持续辅助请放在最后一项"}
     require(p.queue.isNotEmpty()){"先选择一个任务"}
+    if(Mission.TELEPORT in p.queue)require(anchors.any{it.id==prefs.getInt("anchor",-1)}){"请先选择传送点"}
+    if(Mission.CARDS in p.queue)require(!prefs.getString("cards","231").isNullOrEmpty()){"请填写技能顺序"}
     if(Mission.ROUTE in p.queue) {
         require(p.routeId>=-1){"先到脚本页选择采集路线"}
         selectedRoutes(p).forEach { steps->
@@ -125,7 +127,7 @@ fun Library.checkPlan(p:Plan) {
             if(!p.recommend&&steps.any{it.action=="fight"})p.strategy()
         }
     }
-    if(!p.recommend&&p.queue.any{it==Mission.COMBAT || it==Mission.DOMAIN || it==Mission.BOSS})p.strategy()
+    if(!p.recommend&&p.queue.any{it==Mission.COMBAT || it==Mission.DOMAIN || it==Mission.BOSS||it==Mission.LEYLINE})p.strategy()
 }
 
 fun Library.elementSlot(team:List<String>,action:String):Int{

@@ -39,7 +39,7 @@ val paper=Color(0xfff4f7ef)
 val round=RoundedCornerShape(22.dp)
 private val navigation=listOf("首页" to Icons.Rounded.Home,"任务" to Icons.Rounded.Checklist,"游玩" to Icons.Rounded.SportsEsports,
     "脚本" to Icons.Rounded.Map,"记录" to Icons.Rounded.History)
-private val missionIcons=listOf(Icons.Rounded.Castle,Icons.Rounded.EventAvailable,Icons.Rounded.Spa,Icons.Rounded.Bolt,Icons.Rounded.Explore,Icons.Rounded.CardGiftcard,Icons.Rounded.Mail,Icons.Rounded.Science,Icons.Rounded.Shield,Icons.Rounded.Restaurant,Icons.Rounded.Backpack,Icons.Rounded.Waves,Icons.Rounded.Forest,Icons.Rounded.MusicNote,Icons.Rounded.Healing,Icons.Rounded.Forum)
+private val missionIcons=listOf(Icons.Rounded.Castle,Icons.Rounded.EventAvailable,Icons.Rounded.Spa,Icons.Rounded.Bolt,Icons.Rounded.Explore,Icons.Rounded.CardGiftcard,Icons.Rounded.Mail,Icons.Rounded.Science,Icons.Rounded.Shield,Icons.Rounded.Restaurant,Icons.Rounded.Backpack,Icons.Rounded.Waves,Icons.Rounded.Forest,Icons.Rounded.MusicNote,Icons.Rounded.Healing,Icons.Rounded.Forum,Icons.Rounded.Place,Icons.Rounded.Inventory2,Icons.Rounded.LocalFlorist,Icons.Rounded.Cottage,Icons.Rounded.Favorite,Icons.Rounded.Handyman,Icons.Rounded.Style,Icons.Rounded.FilterAlt)
 
 class MainActivity:ComponentActivity() {
     override fun onCreate(savedInstanceState:Bundle?) {
@@ -68,9 +68,10 @@ class MainActivity:ComponentActivity() {
 
 private val groupsOfTools=listOf(
     "日常" to listOf(Mission.DAILY,Mission.GUILD,Mission.PASS,Mission.MAIL,Mission.CRAFT),
-    "战斗" to listOf(Mission.DOMAIN,Mission.COMBAT,Mission.BOSS),
-    "采集" to listOf(Mission.ROUTE,Mission.WOOD,Mission.FISH,Mission.COOK),
-    "辅助" to listOf(Mission.LOOT,Mission.STORY,Mission.EAT,Mission.MUSIC)
+    "战斗" to listOf(Mission.DOMAIN,Mission.COMBAT,Mission.BOSS,Mission.LEYLINE),
+    "采集" to listOf(Mission.ROUTE,Mission.WOOD,Mission.FISH,Mission.COOK,Mission.TREASURE),
+    "辅助" to listOf(Mission.LOOT,Mission.STORY,Mission.EAT,Mission.MUSIC,Mission.TELEPORT),
+    "生活" to listOf(Mission.POT,Mission.TRUST,Mission.FORGE,Mission.CARDS,Mission.SALVAGE)
 )
 private val defaults=listOf(Mission.DOMAIN,Mission.ROUTE,Mission.DAILY,Mission.COMBAT)
 private data class Launch(val mode:Mode,val mission:Mission?)
@@ -376,8 +377,48 @@ private fun hint(m:Mission)=when(m){
                         OutlinedButton({showScript(false)},Modifier.fillMaxWidth()){Text(if(plan.routeId< -1)"浏览材料和国家" else "更换路线")}
                         if(plan.routeId>=0)ToggleLine("连续执行全部路段",plan.allLegs){save(plan.copy(allLegs=!plan.allLegs))}
                     }}
+                    if(m==Mission.TELEPORT)item{Panel{
+                        var show by remember{mutableStateOf(false)}
+                        var filter by remember{mutableStateOf("")}
+                        var country by remember{mutableStateOf("全部")}
+                        var chosen by remember{mutableIntStateOf(lib.prefs.getInt("anchor",-1))}
+                        val points=remember{lib.anchors.filter{it.kind!="Other"&&it.name.isNotBlank()}}
+                        val region=points.firstOrNull{it.id==chosen}
+                        Label("传送目标",region?.let{it.country+" · "+it.area+" · "+it.name+" #"+it.id}?:"先选择已解锁的锚点")
+                        OutlinedButton({show=true},Modifier.fillMaxWidth()){Text("选择传送点")}
+                        if(show)AlertDialog(onDismissRequest={show=false},title={Text("选择传送点")},text={
+                            Column{
+                                OutlinedTextField(filter,{filter=it},placeholder={Text("名称、区域或编号")},singleLine=true)
+                                Choices(listOf("全部")+points.map{it.country}.filter{it.isNotBlank()}.distinct(),country){country=it}
+                                LazyColumn(Modifier.heightIn(max=360.dp)){
+                                    items(points.filter{(country=="全部"||country==it.country)&&(it.country+it.name+it.area+it.id).contains(filter.trim())}){a->
+                                        Column(Modifier.fillMaxWidth().clickable{
+                                            chosen=a.id;lib.prefs.edit().putInt("anchor",chosen).apply();show=false
+                                        }.padding(vertical=10.dp)){
+                                            Text(a.name+" #"+a.id,fontWeight=FontWeight.Medium)
+                                            Text(a.country+" · "+a.area+"  ("+a.pos.x.toInt()+", "+a.pos.y.toInt()+")",fontSize=12.sp,color=sage)
+                                        }
+                                    }
+                                }
+                            }
+                        },confirmButton={TextButton({show=false}){Text("关闭")}})
+                    }}
+                    if(m==Mission.CARDS)item{Panel{
+                        var order by remember{mutableStateOf(lib.prefs.getString("cards","231").orEmpty())}
+                        var passTurn by remember{mutableStateOf(lib.prefs.getBoolean("passTurn",false))}
+                        Label("技能顺序","按右下角技能从右往左编号，输入 1、2、3，最多 16 步。")
+                        OutlinedTextField(order,{v->if(v.length<=16&&v.all{it in '1'..'3'}){order=v;lib.prefs.edit().putString("cards",v).apply()}},singleLine=true,label={Text("技能编号")})
+                        ToggleLine("已行动且骰子不足时结束回合",passTurn){passTurn=!passTurn;lib.prefs.edit().putBoolean("passTurn",passTurn).apply()}
+                    }}
+                    if(m==Mission.SALVAGE)item{Panel{
+                        var stars by remember{mutableIntStateOf(lib.prefs.getInt("stars",3))}
+                        Label("筛选星级上限","按默认勾选状态排除更高星级。请核对选项与物品，应用不会点击最终分解。")
+                        Choices(listOf("1 星","2 星","3 星","4 星"),"$stars 星"){
+                            stars=it.first().digitToInt();lib.prefs.edit().putInt("stars",stars).apply()
+                        }
+                    }}
                     if(m.counted)item{Panel{CountGoal(lib,m)}}
-                    if(m in listOf(Mission.COMBAT,Mission.DOMAIN,Mission.BOSS,Mission.ROUTE))item{Panel{
+                    if(m in listOf(Mission.COMBAT,Mission.DOMAIN,Mission.BOSS,Mission.ROUTE,Mission.LEYLINE))item{Panel{
                         Label("战斗策略",if(plan.recommend)"按队伍推荐 · "+plan.party.ifBlank{"自动识别角色"} else "自定义 · "+plan.party.ifBlank{"按编号切换角色"})
                         OutlinedButton({showScript(true)},Modifier.fillMaxWidth()){Text("配置队伍与策略")}
                     }}
